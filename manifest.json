@@ -1,0 +1,9 @@
+{
+  "id": "gemini-to-obsidian",
+  "name": "Gemini to Obsidian",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "接收来自浏览器扩展的 Gemini 网页版对话，自动归档完整回合并生成带精确回链的要点笔记。",
+  "author": "Local User",
+  "isDesktopOnly": true
+}

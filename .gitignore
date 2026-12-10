@@ -1,0 +1,7 @@
+node_modules/
+obsidian-plugin/main.js
+dist/
+release/
+.DS_Store
+Thumbs.db
+*.log
