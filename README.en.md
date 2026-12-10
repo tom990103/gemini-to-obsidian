@@ -4,13 +4,25 @@
 
 A zero-cookie, zero-API-key, proxy-free workflow to summarize and archive **Gemini Web (`gemini.google.com`)** conversations into **Obsidian** as linked dual notes.
 
+### Why Build This Plugin?
+When you have a deep multi-turn conversation on Gemini Web (often 10+ rounds and thousands of words) and want to save it into Obsidian, existing approaches fall short:
+- **No Official Chat History API**: Google does not provide a public API to fetch Gemini Web conversation history. Cookie scraping and reverse-engineered RPC calls break frequently and require constant cookie maintenance.
+- **Manual Copy-Paste Loses Structure & Early Turns**: Copying directly breaks code fences, math formulas, and tables—and because Gemini lazy-loads older turns, it is easy to miss Round 1 in long threads.
+- **Raw Logs Alone Are Hard to Reuse; Summaries Alone Lose Context**: Dumping a massive transcript into Obsidian makes review tedious, while saving only a summary makes it hard to verify original details later.
+
+**Why This Extension + Obsidian Plugin Architecture Is the Most Practical Solution Today**
+- **Zero Cookies, Zero API Keys, Zero Proxy Headaches**: Reuses your already-logged-in Gemini browser tab and sends structured Markdown straight to Obsidian over local `127.0.0.1` with no length limits.
+- **Free One-Click Summary Using Live Context**: Uses the current Gemini session (which already holds the entire thread in memory) to generate structured takeaways, then automatically scrolls up to capture every turn from Round 1.
+- **Dual-Note Workflow with Exact Backlinks**: Keeps both a clean **Summary Note** for daily reuse and a complete **Archive Note** for reference, turning every `[Round N]` citation into a clickable `[[Archive#Round N|Round N]]` wikilink.
+
 ### Key Features
-- **One-Click Summarize & Sync**: Click the floating **✦ 总结并存入 OB** button on any `gemini.google.com` chat page. The extension automatically sends a structured summary prompt, waits for Gemini to finish, scrolls to the top to load all lazy-loaded earlier turns (including Round 1), and pushes everything directly to Obsidian over `127.0.0.1`.
+- **One-Click Summarize & Sync**: Click the floating **✦ Save to OB** button on any `gemini.google.com` chat page. The extension automatically sends a structured summary prompt, waits for Gemini to finish, scrolls to the top to load all lazy-loaded earlier turns (including Round 1), and pushes everything directly to Obsidian over `127.0.0.1`.
 - **Dual-Note Architecture with Exact Backlinks**:
   - **Raw Archive Note**: Preserves every user/assistant turn with `## Round N` headings and supports incremental appending when a conversation grows.
-  - **Summary Note**: Automatically converts every `[Round N]` citation into clickable Obsidian wikilinks (`[[Archive Note#Round N|Round N]]`) while preserving your manual notes section (`## 我的摘录与批注`) across re-syncs.
+  - **Summary Note**: Automatically converts every `[Round N]` citation into clickable Obsidian wikilinks (`[[Archive Note#Round N|Round N]]`) while preserving your manual notes section across re-syncs.
 - **Multi-Vault Auto-Discovery**: Open multiple Obsidian vaults simultaneously—each plugin instance automatically claims the next available port (`27125`, `27126`, ...), and the browser extension discovers all online vaults in a dropdown selector.
 - **Auto Daily Note Linking (Optional)**: Automatically reads Obsidian's built-in **Daily Notes** or **Periodic Notes** settings and appends a clean single-line Gemini-badged link to today's daily note (safely skips with a notice if no daily note plugin is enabled).
+- **Automatic Bilingual UI (English / Chinese)**: Both the Obsidian plugin and browser extension follow your system/Obsidian language automatically, and the summary prompt matches the language of each Gemini thread.
 - **In-Obsidian Curation**: Right-click any selected text in an archive note to excerpt it into the linked summary note with an automatic `Round N` backlink, or copy a ready-to-use prompt for your Obsidian AI agent.
 
 ---
@@ -34,10 +46,12 @@ A zero-cookie, zero-API-key, proxy-free workflow to summarize and archive **Gemi
                ├── manifest.json
                └── styles.css
    ```
-5. Restart Obsidian (or click the reload icon under **Settings → Community plugins**), disable Restricted Mode if needed, and enable **Gemini to Obsidian**.
+5. Restart Obsidian (or run **`Reload app without saving`** from `Ctrl + P` / `Cmd + P`), disable Restricted Mode if needed under **Settings → Community plugins**, and enable **Gemini to Obsidian**.
 6. Verify that **`Gemini :27125`** appears in Obsidian's bottom-right status bar (or `:27126` if another vault is already open).
 
 ### Option 2: Install via BRAT (One-Click + Auto Updates)
+> Note: BRAT can directly install from **public** GitHub repositories. If a repository is private, either configure a GitHub Personal Access Token in BRAT settings or use Option 1 (Manual Installation).
+
 1. Install and enable **BRAT** (*Beta Reviewers Auto-update Tester*) from Obsidian's Community Plugins browser.
 2. Open the Command Palette (`Ctrl + P` / `Cmd + P`) and run **`BRAT: Add a beta plugin for testing`** (or click **Add Beta plugin** in BRAT settings).
 3. Enter this repository URL:
@@ -55,6 +69,11 @@ cd ..
 node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
 ```
 
+### How to Upgrade
+- **Via BRAT**: Open **BRAT Settings → Check for updates** inside Obsidian.
+- **Manual Install**: Download the new `gemini-to-obsidian-plugin.zip`, overwrite `main.js`, `manifest.json`, and `styles.css` inside `<Vault>/.obsidian/plugins/gemini-to-obsidian/`, then run **`Reload app without saving`** (`Ctrl + P` / `Cmd + P`) or restart Obsidian.
+- **Browser Extension**: Replace the unpacked extension folder with the new zip contents, click **↻ Reload** on `chrome://extensions/`, and refresh any open Gemini tabs (`F5`).
+
 ---
 
 ## 2. Install the Browser Extension
@@ -63,7 +82,7 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
 1. Download **`gemini-to-obsidian-chrome-edge.zip`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases) and unzip it to a permanent folder (if building from source, use `dist/extension-chrome-edge`).
 2. Open `chrome://extensions/` (or `edge://extensions/`) and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder.
-4. Pin the extension to your toolbar; click the extension icon to choose your target vault from the auto-discovered **Obsidian Vault** dropdown.
+4. Pin the extension to your toolbar; click the extension icon to choose your target vault from the auto-discovered **Target Obsidian Vault** dropdown.
 
 ### Firefox
 1. Download **`gemini-to-obsidian-firefox.zip`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases) and unzip it (or use `dist/extension-firefox` from source).
@@ -76,19 +95,19 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
 
 1. Make sure your target Obsidian vault is open with `Gemini :27125` visible in the status bar.
 2. Open any conversation on `https://gemini.google.com/app/...`.
-3. Click the floating button at the bottom-right corner (**✦ 总结并存入 OB**). It will automatically:
+3. Click the floating button at the bottom-right corner (**✦ Save to OB**). It will automatically:
    - Insert and send the summary prompt, then wait for Gemini to finish generating
    - Scroll to the top of the conversation to ensure Round 1 and all earlier turns are loaded
    - Save both the full **Archive Note** and the linked **Summary Note** into your selected Obsidian vault
-4. To archive the raw conversation without auto-summarizing (e.g., to process it later with an Obsidian AI agent), open the toolbar popup and click **跳过总结，仅保存原始对话**.
+4. To archive the raw conversation without auto-summarizing (e.g., to process it later with an Obsidian AI agent), open the toolbar popup and click **Skip summary, save raw archive only**.
 
 ### Recommended Plugin Settings (Obsidian Settings → Gemini to Obsidian)
-- **Collapse Gemini Answers in Archive Notes (`折叠原始对话中的 Gemini 回答`)**:
+- **Collapse Gemini answers in archive notes**:
   - **Enabled**: Wraps each assistant response inside a collapsible callout block so long multi-turn conversations stay compact and easy to scan.
   - **Disabled (default)**: Renders full responses inline for effortless continuous reading, highlighting/excerpting, or direct consumption by Obsidian AI agents.
-- **Auto-Append to Today's Daily Note (`导入后自动追加到当天日记`)**:
+- **Auto-append link to today's daily note**:
   - Automatically detects your vault's built-in **Daily Notes** or **Periodic Notes** folder, date format, and template—zero manual path configuration required.
-  - Appends a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini会话智能提取**：[[Note Name]]`) to the end of today's daily note (creating the note from your configured template if it does not exist yet).
+  - Appends a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini Smart Extract**: [[Note Name]]`) to the end of today's daily note (creating the note from your configured template if it does not exist yet).
   - If neither **Daily Notes** nor **Periodic Notes** is enabled in the current vault, the plugin displays a clear reminder and safely skips daily-note writing without creating stray files in your vault root.
 
 ---
