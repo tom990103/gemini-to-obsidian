@@ -4,13 +4,13 @@
 
 A zero-cookie, zero-API-key, proxy-free workflow to summarize and archive **Gemini Web (`gemini.google.com`)** conversations into **Obsidian** as linked dual notes.
 
-### Why Build This Plugin?
+### What This Plugin Does
 When you have a deep multi-turn conversation on Gemini Web (often 10+ rounds and thousands of words) and want to save it into Obsidian, existing approaches fall short:
 - **No Official Chat History API**: Google does not provide a public API to fetch Gemini Web conversation history. Cookie scraping and reverse-engineered RPC calls break frequently and require constant cookie maintenance.
 - **Manual Copy-Paste Loses Structure & Early Turns**: Copying directly breaks code fences, math formulas, and tables—and because Gemini lazy-loads older turns, it is easy to miss Round 1 in long threads.
 - **Raw Logs Alone Are Hard to Reuse; Summaries Alone Lose Context**: Dumping a massive transcript into Obsidian makes review tedious, while saving only a summary makes it hard to verify original details later.
 
-**Why This Extension + Obsidian Plugin Architecture Is the Most Practical Solution Today**
+**Browser Extension + Obsidian Plugin Architecture**
 - **Zero Cookies, Zero API Keys, Zero Proxy Headaches**: Reuses your already-logged-in Gemini browser tab and sends structured Markdown straight to Obsidian over local `127.0.0.1` with no length limits.
 - **Free One-Click Summary Using Live Context**: Uses the current Gemini session (which already holds the entire thread in memory) to generate structured takeaways, then automatically scrolls up to capture every turn from Round 1.
 - **Dual-Note Workflow with Exact Backlinks**: Keeps both a clean **Summary Note** for daily reuse and a complete **Archive Note** for reference, turning every `[Round N]` citation into a clickable `[[Archive#Round N|Round N]]` wikilink.
