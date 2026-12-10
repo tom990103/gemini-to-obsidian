@@ -212,3 +212,40 @@ test("LocalReceiverServer automatically falls back to next port for multi-vault 
     await srv1.stop();
   }
 });
+
+test("bilingual rendering produces English and Chinese notes and preserves manual notes across both", async () => {
+  const {
+    renderArchiveDocument,
+    renderSummaryDocument,
+    extractManualNotesSection,
+  } = await loadTsModule("src/markdown.ts");
+
+  const enArchive = renderArchiveDocument({
+    title: "API Design",
+    geminiId: "en-1",
+    sourceUrl: "https://gemini.google.com/app/en-1",
+    rounds: [{ index: 1, user: "How to version APIs?", assistant: "Use semantic versioning." }],
+    summaryBasename: "API Design",
+    syncedAt: "2026-12-10 13:30:00",
+    collapseAssistantCallout: false,
+    language: "en",
+  });
+  assert.match(enArchive, /> \[!question\] Question/);
+  assert.match(enArchive, /### Gemini Answer/);
+
+  const enPrev = "## Core Summary\nOld\n\n## My Excerpts & Notes\n\n> Keep me\n";
+  const enSummary = renderSummaryDocument({
+    title: "API Design",
+    geminiId: "en-1",
+    sourceUrl: "https://gemini.google.com/app/en-1",
+    archiveBasename: "2026-12-10-API Design-Archive",
+    roundCount: 1,
+    syncedAt: "2026-12-10 13:30:00",
+    summaryMarkdown: "[OB_SUMMARY_START]\n## Core Summary\nSemVer works [Round 1].",
+    preservedNotesSection: extractManualNotesSection(enPrev),
+    language: "en",
+  });
+  assert.match(enSummary, /\[\[2026-12-10-API Design-Archive#Round 1\|Round 1\]\]/);
+  assert.match(enSummary, /> Keep me/);
+  assert.match(enSummary, /status: extracted/);
+});

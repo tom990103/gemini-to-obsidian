@@ -26,8 +26,10 @@ export interface ImportResult {
 }
 
 export type OpenAfterImportMode = "summary" | "archive" | "none";
+export type LanguageMode = "auto" | "zh" | "en";
 
 export interface GeminiToObsidianSettings {
+  language: LanguageMode;
   serverEnabled: boolean;
   port: number;
   authToken: string;
@@ -40,6 +42,7 @@ export interface GeminiToObsidianSettings {
 }
 
 export const DEFAULT_SETTINGS: GeminiToObsidianSettings = {
+  language: "auto",
   serverEnabled: true,
   port: 27125,
   authToken: "",

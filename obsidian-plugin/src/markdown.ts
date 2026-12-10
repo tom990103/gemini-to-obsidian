@@ -1,4 +1,5 @@
-import { ConversationRound } from "./types";
+import { ConversationRound, LanguageMode } from "./types";
+import { getStrings } from "./i18n";
 
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|\r\n]+/g;
 const CN_MONTHS = [
@@ -116,19 +117,23 @@ export function quoteForCallout(text: string): string {
 
 export function renderRoundSection(
   round: ConversationRound,
-  collapseAssistantCallout = false
+  collapseAssistantCallout = false,
+  language: LanguageMode = "auto"
 ): string {
-  const userBlock = `> [!question] 提问\n${quoteForCallout(round.user)}`;
+  const s = getStrings(language);
+  const userBlock = `> [!question] ${s.questionLabel}\n${quoteForCallout(
+    round.user
+  )}`;
   const assistantBody = shiftMarkdownHeadings(round.assistant.trim(), 2);
 
   if (collapseAssistantCallout) {
-    const assistantBlock = `> [!note]- Gemini 回答\n${quoteForCallout(
+    const assistantBlock = `> [!note]- ${s.assistantLabel}\n${quoteForCallout(
       assistantBody
     )}`;
     return `## Round ${round.index}\n\n${userBlock}\n\n${assistantBlock}\n`;
   }
 
-  return `## Round ${round.index}\n\n${userBlock}\n\n### Gemini 回答\n\n${assistantBody}\n`;
+  return `## Round ${round.index}\n\n${userBlock}\n\n### ${s.assistantLabel}\n\n${assistantBody}\n`;
 }
 
 export function renderArchiveDocument(params: {
@@ -139,6 +144,7 @@ export function renderArchiveDocument(params: {
   summaryBasename: string | null;
   syncedAt: string;
   collapseAssistantCallout: boolean;
+  language?: LanguageMode;
 }): string {
   const {
     title,
@@ -148,7 +154,9 @@ export function renderArchiveDocument(params: {
     summaryBasename,
     syncedAt,
     collapseAssistantCallout,
+    language = "auto",
   } = params;
+  const s = getStrings(language);
 
   const frontmatterLines = [
     "---",
@@ -168,18 +176,22 @@ export function renderArchiveDocument(params: {
   }
   frontmatterLines.push("tags:", "  - gemini", "  - gemini-archive", "---");
 
-  const headerLines = [`# ${title}（原始对话）`, ""];
+  const headerLines = [`# ${title}${s.archiveTitleSuffix}`, ""];
   if (summaryBasename) {
-    headerLines.push(`> 📌 要点笔记：[[${summaryBasename}]]`);
+    headerLines.push(`> 📌 ${s.metaSummaryNote}：[[${summaryBasename}]]`);
   }
   if (sourceUrl) {
-    headerLines.push(`> 🔗 Gemini 原对话：[打开原对话](${sourceUrl})`);
+    headerLines.push(
+      `> 🔗 ${s.metaSourceUrl}：[${s.metaSourceLinkText}](${sourceUrl})`
+    );
   }
-  headerLines.push(`> 🕒 最近同步：${syncedAt} · 共 ${rounds.length} 轮`);
+  headerLines.push(`> 🕒 ${s.metaLastSynced(syncedAt, rounds.length)}`);
   headerLines.push("", "---", "");
 
   const body = rounds
-    .map((round) => renderRoundSection(round, collapseAssistantCallout))
+    .map((round) =>
+      renderRoundSection(round, collapseAssistantCallout, language)
+    )
     .join("\n---\n\n");
 
   return `${frontmatterLines.join("\n")}\n\n${headerLines.join("\n")}${body}`;
@@ -289,6 +301,7 @@ export function renderSummaryDocument(params: {
   syncedAt: string;
   summaryMarkdown?: string;
   preservedNotesSection?: string;
+  language?: LanguageMode;
 }): string {
   const {
     title,
@@ -299,10 +312,12 @@ export function renderSummaryDocument(params: {
     syncedAt,
     summaryMarkdown,
     preservedNotesSection,
+    language = "auto",
   } = params;
+  const s = getStrings(language);
 
   const hasSummary = Boolean(summaryMarkdown && summaryMarkdown.trim());
-  const status = hasSummary ? "已提取" : "待整理";
+  const status = hasSummary ? s.statusExtracted : s.statusPending;
 
   const frontmatter = [
     "---",
@@ -323,9 +338,13 @@ export function renderSummaryDocument(params: {
   const metaCallout = [
     `# ${title}`,
     "",
-    `> 📚 原始对话：[[${archiveBasename}]]（共 ${roundCount} 轮）`,
-    sourceUrl ? `> 🔗 Gemini 原对话：[打开原对话](${sourceUrl})` : "",
-    `> 🕒 更新时间：${syncedAt}`,
+    `> 📚 ${s.metaArchiveNote}：[[${archiveBasename}]]（${s.metaRoundCount(
+      roundCount
+    )}）`,
+    sourceUrl
+      ? `> 🔗 ${s.metaSourceUrl}：[${s.metaSourceLinkText}](${sourceUrl})`
+      : "",
+    `> 🕒 ${s.metaUpdatedAt}：${syncedAt}`,
     "",
   ]
     .filter((line) => line !== "")
@@ -337,18 +356,15 @@ export function renderSummaryDocument(params: {
     body = linkRoundReferences(cleaned, archiveBasename, roundCount);
   } else {
     body = [
-      "## 核心摘要",
+      s.headingCoreSummary,
       "",
-      "> 暂未在 Gemini 中生成总结。你可以直接用 OB 内的智能体基于 [[${ARCHIVE}]] 生成要点，或在原始对话中划词右键「摘录到要点笔记」。".replace(
-        "${ARCHIVE}",
-        archiveBasename
-      ),
+      s.skeletonSummaryHint(archiveBasename),
       "",
-      "## 关键要点",
+      s.headingKeyPoints,
       "",
       "- ",
       "",
-      "## 待办与延伸思考",
+      s.headingNextSteps,
       "",
       "- ",
     ].join("\n");
@@ -356,13 +372,15 @@ export function renderSummaryDocument(params: {
 
   const manualSection = preservedNotesSection
     ? `\n\n${preservedNotesSection.trim()}\n`
-    : "\n\n## 我的摘录与批注\n\n";
+    : `\n\n${s.headingManualNotes}\n\n`;
 
   return `${frontmatter}\n\n${metaCallout}\n\n${body}${manualSection}`;
 }
 
 export function extractManualNotesSection(existingContent: string): string {
-  const match = existingContent.match(/(^## 我的摘录与批注[\s\S]*$)/m);
+  const match = existingContent.match(
+    /(^## (?:我的摘录与批注|My Excerpts & Notes)[\s\S]*$)/m
+  );
   return match ? match[1].trim() : "";
 }
 

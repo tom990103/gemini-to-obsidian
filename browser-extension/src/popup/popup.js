@@ -1,17 +1,24 @@
 const ext = globalThis.browser ?? globalThis.chrome;
+const { t, locale } = globalThis.GTO_I18N;
 
+const subtitleText = document.getElementById("subtitleText");
 const obStatusBadge = document.getElementById("obStatusBadge");
+const vaultLabel = document.getElementById("vaultLabel");
 const vaultSelect = document.getElementById("vaultSelect");
 const vaultHint = document.getElementById("vaultHint");
 const btnRefreshVaults = document.getElementById("btnRefreshVaults");
 const notGeminiView = document.getElementById("notGeminiView");
+const notGeminiText = document.getElementById("notGeminiText");
 const geminiView = document.getElementById("geminiView");
+const titleLabel = document.getElementById("titleLabel");
 const titleInput = document.getElementById("titleInput");
 const roundCountTag = document.getElementById("roundCountTag");
 const summaryTag = document.getElementById("summaryTag");
 const btnOneClickSync = document.getElementById("btnOneClickSync");
 const btnSaveRawOnly = document.getElementById("btnSaveRawOnly");
 const resultBox = document.getElementById("resultBox");
+const settingsSummary = document.getElementById("settingsSummary");
+const settingsDesc = document.getElementById("settingsDesc");
 const customVaultList = document.getElementById("customVaultList");
 const customNameInput = document.getElementById("customNameInput");
 const customPortInput = document.getElementById("customPortInput");
@@ -20,6 +27,26 @@ const btnAddCustomVault = document.getElementById("btnAddCustomVault");
 
 let activeTabId = null;
 let latestDiscovery = null;
+
+function applyStaticLabels() {
+  document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+  subtitleText.textContent = t.subtitle;
+  obStatusBadge.textContent = t.scanning;
+  vaultLabel.textContent = t.vaultLabel;
+  btnRefreshVaults.textContent = t.refreshBtn;
+  btnRefreshVaults.title = t.refreshTitle;
+  notGeminiText.innerHTML = t.notGeminiHtml;
+  titleLabel.textContent = t.titleLabel;
+  titleInput.placeholder = t.titlePlaceholder;
+  btnOneClickSync.textContent = t.btnOneClick;
+  btnSaveRawOnly.textContent = t.btnRawOnly;
+  settingsSummary.textContent = t.settingsSummary;
+  settingsDesc.textContent = t.settingsDesc;
+  customNameInput.placeholder = t.customNamePh;
+  customPortInput.placeholder = t.customPortPh;
+  customTokenInput.placeholder = t.customTokenPh;
+  btnAddCustomVault.textContent = t.btnAddCustom;
+}
 
 function queryActiveTab() {
   return new Promise((resolve) => {
@@ -99,14 +126,14 @@ function renderCustomVaults(customVaults) {
     row.className = "custom-item";
 
     const info = document.createElement("span");
-    info.textContent = `${cv.name || "未命名"} · 端口 ${cv.port}${
-      cv.authToken ? " · 已设令牌" : ""
+    info.textContent = `${cv.name || "Vault"} · :${cv.port}${
+      cv.authToken ? ` · ${t.customTokenSet}` : ""
     }`;
 
     const del = document.createElement("button");
     del.className = "custom-del";
     del.type = "button";
-    del.textContent = "删除";
+    del.textContent = t.deleteBtn;
     del.addEventListener("click", async () => {
       const next = customVaults.filter(
         (item) => !(item.name === cv.name && Number(item.port) === Number(cv.port))
@@ -120,7 +147,7 @@ function renderCustomVaults(customVaults) {
           renderDiscovery(discovery);
         }
       } catch (err) {
-        showResult(`删除自定义库失败：${err.message || err}`, false);
+        showResult(t.deleteVaultFailed(err.message || err), false);
       }
     });
 
@@ -136,10 +163,10 @@ function renderDiscovery(discovery) {
   const selected = discovery?.selectedVault || "auto";
 
   if (onlineCount > 0) {
-    obStatusBadge.textContent = `已发现 ${onlineCount} 个库`;
+    obStatusBadge.textContent = t.foundVaults(onlineCount);
     obStatusBadge.className = "badge badge-ok";
   } else {
-    obStatusBadge.textContent = "未检测到 OB";
+    obStatusBadge.textContent = t.noVaultBadge;
     obStatusBadge.className = "badge badge-err";
   }
 
@@ -149,56 +176,54 @@ function renderDiscovery(discovery) {
   autoOpt.value = "auto";
   const firstOnline = vaults.find((v) => v.online);
   autoOpt.textContent = firstOnline
-    ? `自动（当前：${firstOnline.vault} · :${firstOnline.port}）`
-    : "自动选择当前打开的库";
+    ? t.autoSelectWithCurrent(firstOnline.vault, firstOnline.port)
+    : t.autoSelectOption;
   vaultSelect.appendChild(autoOpt);
 
   for (const v of vaults) {
     const opt = document.createElement("option");
     opt.value = v.key;
     opt.textContent = v.online
-      ? `🟢 ${v.vault}（端口 ${v.port}）`
-      : `⚪ ${v.vault}（端口 ${v.port} · 未打开）`;
+      ? t.vaultOnlineOption(v.vault, v.port)
+      : t.vaultOfflineOption(v.vault, v.port);
     vaultSelect.appendChild(opt);
   }
 
-  // If saved selection isn't in current options (e.g. an auto-discovered vault that is currently closed), keep it visible
   const hasSelectedOption = Array.from(vaultSelect.options).some(
     (o) => o.value === selected
   );
   if (!hasSelectedOption && selected !== "auto") {
     const missingOpt = document.createElement("option");
     missingOpt.value = selected;
-    missingOpt.textContent = `⚪ ${selected.replace(/^vault:/, "")}（当前未打开）`;
+    missingOpt.textContent = t.vaultClosedOption(selected.replace(/^vault:/, ""));
     vaultSelect.appendChild(missingOpt);
   }
   vaultSelect.value = selected;
 
   if (onlineCount === 0) {
-    vaultHint.textContent = "请打开至少一个已启用「Gemini to Obsidian」插件的 Obsidian 库。";
+    vaultHint.textContent = t.hintNoVault;
   } else if (onlineCount > 1) {
-    vaultHint.textContent =
-      "已检测到多个同时打开的库，在此选择后页面右下角按钮也会直接写入所选库。";
+    vaultHint.textContent = t.hintMultiVault;
   } else {
-    vaultHint.textContent = `当前在线：${firstOnline.vault}（127.0.0.1:${firstOnline.port}）。同时开多个库时可随时在此切换。`;
+    vaultHint.textContent = t.hintSingleVault(firstOnline.vault, firstOnline.port);
   }
 
   renderCustomVaults(discovery?.customVaults || []);
 }
 
 async function refreshVaults() {
-  obStatusBadge.textContent = "扫描中…";
+  obStatusBadge.textContent = t.scanning;
   obStatusBadge.className = "badge badge-loading";
   try {
     const discovery = await sendRuntimeMessage({ type: "DISCOVER_VAULTS" });
     if (discovery && discovery.ok) {
       renderDiscovery(discovery);
     } else {
-      obStatusBadge.textContent = "扫描失败";
+      obStatusBadge.textContent = t.scanFailed;
       obStatusBadge.className = "badge badge-err";
     }
   } catch {
-    obStatusBadge.textContent = "请重试";
+    obStatusBadge.textContent = t.retry;
     obStatusBadge.className = "badge badge-err";
   }
 }
@@ -221,25 +246,25 @@ async function refreshPreview() {
       type: "GET_CONVERSATION_PREVIEW",
     });
     if (!preview || !preview.ok) {
-      roundCountTag.textContent = "未检测到对话";
-      summaryTag.textContent = preview?.error || "请先打开含对话的页面";
+      roundCountTag.textContent = t.noChatDetected;
+      summaryTag.textContent = preview?.error || t.openChatHint;
       summaryTag.className = "pill pill-muted";
       titleInput.value = "";
       return;
     }
 
     titleInput.value = preview.title || "";
-    roundCountTag.textContent = `当前已加载：${preview.roundCount} 轮`;
+    roundCountTag.textContent = t.roundsVisible(preview.roundCount);
     if (preview.hasSummary) {
-      summaryTag.textContent = "✅ 已有总结轮（同步时自动拉全历史）";
+      summaryTag.textContent = t.hasSummaryTag;
       summaryTag.className = "pill pill-success";
     } else {
-      summaryTag.textContent = "点击下方按钮将自动总结并拉全历史";
+      summaryTag.textContent = t.willSummarizeTag;
       summaryTag.className = "pill pill-muted";
     }
   } catch {
-    roundCountTag.textContent = "请刷新 Gemini 页面";
-    summaryTag.textContent = "更新扩展后需按 F5 刷新页面";
+    roundCountTag.textContent = t.refreshPageTag;
+    summaryTag.textContent = t.refreshAfterInstallTag;
     summaryTag.className = "pill pill-muted";
   }
 }
@@ -248,10 +273,9 @@ async function triggerSync(skipSummary) {
   if (!activeTabId) return;
   btnOneClickSync.disabled = true;
   btnSaveRawOnly.disabled = true;
-  const prevLabel = btnOneClickSync.textContent;
   btnOneClickSync.textContent = skipSummary
-    ? "正在拉全历史并保存…"
-    : "自动总结并同步中（可关闭弹窗在页面看进度）…";
+    ? t.btnSyncingRaw
+    : t.btnSyncingSummary;
 
   try {
     const res = await sendTabMessage(activeTabId, {
@@ -261,24 +285,24 @@ async function triggerSync(skipSummary) {
       targetVaultKey: vaultSelect.value,
     });
     if (!res || !res.ok) {
-      throw new Error(res?.error || "导入失败");
+      throw new Error(res?.error || t.errImportFailed);
     }
 
     const lines = [
-      `✅ 已存入「${res.vaultName || "Obsidian"}」（共 ${res.totalRounds} 轮）`,
-      `原始对话：${res.archivePath}`,
+      t.resultSuccessHeader(res.vaultName || "Obsidian", res.totalRounds),
+      t.resultArchiveLine(res.archivePath),
     ];
     if (res.summaryPath) {
-      lines.push(`要点笔记：${res.summaryPath}`);
+      lines.push(t.resultSummaryLine(res.summaryPath));
     }
     showResult(lines.join("\n"), true);
     await refreshVaults();
   } catch (err) {
-    showResult(`❌ ${err.message || "导入失败"}`, false);
+    showResult(`❌ ${err.message || t.errImportFailed}`, false);
   } finally {
     btnOneClickSync.disabled = false;
     btnSaveRawOnly.disabled = false;
-    btnOneClickSync.textContent = prevLabel;
+    btnOneClickSync.textContent = t.btnOneClick;
   }
 }
 
@@ -292,7 +316,7 @@ vaultSelect.addEventListener("change", async () => {
       renderDiscovery(discovery);
     }
   } catch (err) {
-    showResult(`切换目标库失败：${err.message || err}`, false);
+    showResult(t.switchVaultFailed(err.message || err), false);
   }
 });
 
@@ -306,7 +330,7 @@ btnAddCustomVault.addEventListener("click", async () => {
   const authToken = customTokenInput.value.trim();
 
   if (!name || !Number.isInteger(port) || port < 1024 || port > 65535) {
-    showResult("请填写有效的库名称和端口号（1024-65535）。", false);
+    showResult(t.invalidCustomInput, false);
     return;
   }
 
@@ -329,13 +353,14 @@ btnAddCustomVault.addEventListener("click", async () => {
     customNameInput.value = "";
     customPortInput.value = "";
     customTokenInput.value = "";
-    showResult(`已保存自定义库「${name}」（端口 ${port}）。`, true);
+    showResult(t.savedCustomVault(name, port), true);
   } catch (err) {
-    showResult(`保存自定义库失败：${err.message || err}`, false);
+    showResult(t.saveVaultFailed(err.message || err), false);
   }
 });
 
 (async function init() {
+  applyStaticLabels();
   try {
     await Promise.allSettled([refreshVaults(), refreshPreview()]);
   } catch {

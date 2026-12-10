@@ -15,6 +15,7 @@ import {
   updateFrontmatterFields,
 } from "./markdown";
 import { resolveTodayDailyNotePath } from "./daily-note";
+import { getStrings } from "./i18n";
 
 export class ConversationImporter {
   constructor(
@@ -28,10 +29,11 @@ export class ConversationImporter {
     }
 
     const settings = this.getSettings();
+    const s = getStrings(settings.language);
     const now = new Date();
     const dateStr = formatLocalDate(now);
     const syncedAt = formatLocalDateTime(now);
-    const title = (payload.title || "未命名Gemini对话").trim();
+    const title = (payload.title || s.untitledChat).trim();
     const safeTitle = sanitizeFilename(title);
 
     const archiveFolder = normalizePath(settings.archiveFolder || "Gemini/原始对话");
@@ -97,7 +99,7 @@ export class ConversationImporter {
           : syncedAt;
 
       const firstRoundMatch = existingContent.match(
-        /## Round 1\r?\n\r?\n> \[!question\] 提问\r?\n([\s\S]*?)\r?\n\r?\n(?:### Gemini 回答|> \[!note\]- Gemini 回答)/
+        /## Round 1\r?\n\r?\n> \[!question\] (?:提问|Question)\r?\n([\s\S]*?)\r?\n\r?\n(?:### (?:Gemini 回答|Gemini Answer)|> \[!note\]- (?:Gemini 回答|Gemini Answer))/
       );
       const existingFirstUser = firstRoundMatch
         ? firstRoundMatch[1].replace(/^>\s?/gm, "").trim()
@@ -119,6 +121,7 @@ export class ConversationImporter {
           summaryBasename,
           syncedAt,
           collapseAssistantCallout: settings.collapseAssistantCallout,
+          language: settings.language,
         });
         const withCreatedAt = updateFrontmatterFields(rebuilt, {
           created_at: existingCreatedAt,
@@ -129,7 +132,13 @@ export class ConversationImporter {
         addedRounds = newRounds.length;
 
         const appendedSections = newRounds
-          .map((r) => renderRoundSection(r, settings.collapseAssistantCallout))
+          .map((r) =>
+            renderRoundSection(
+              r,
+              settings.collapseAssistantCallout,
+              settings.language
+            )
+          )
           .join("\n---\n\n");
 
         const updates: Record<string, string | number> = {
@@ -162,7 +171,7 @@ export class ConversationImporter {
     } else {
       const archivePath = await this.allocateUniquePath(
         archiveFolder,
-        `${dateStr}-${safeTitle}-原始对话`,
+        `${dateStr}-${safeTitle}${s.archiveSuffix}`,
         payload.geminiId.slice(0, 6)
       );
 
@@ -174,6 +183,7 @@ export class ConversationImporter {
         summaryBasename,
         syncedAt,
         collapseAssistantCallout: settings.collapseAssistantCallout,
+        language: settings.language,
       });
 
       archiveFile = await this.app.vault.create(archivePath, archiveContent);
@@ -198,6 +208,7 @@ export class ConversationImporter {
             syncedAt,
             summaryMarkdown: payload.summaryMarkdown,
             preservedNotesSection: preservedNotes,
+            language: settings.language,
           });
           await this.app.vault.modify(summaryFile, nextSummaryContent);
           summaryUpdated = true;
@@ -223,6 +234,7 @@ export class ConversationImporter {
           roundCount: normalizedRounds.length,
           syncedAt,
           summaryMarkdown: hasNewSummary ? payload.summaryMarkdown : undefined,
+          language: settings.language,
         });
         summaryFile = await this.app.vault.create(
           targetSummaryPath,
@@ -336,19 +348,18 @@ export class ConversationImporter {
 
   private async appendLinkToDailyNote(
     linkedNoteName: string,
-    title: string,
+    _title: string,
     now: Date
   ): Promise<boolean> {
+    const s = getStrings(this.getSettings().language);
     const { path: dailyPath, config } = resolveTodayDailyNotePath(this.app, now);
     if (!config.enabled || !dailyPath) {
-      new Notice(
-        "⚠️ 未检测到已启用的 Obsidian「日记」插件，已跳过追加到日记（请在「设置 → 核心插件」中启用「日记」）。",
-        6000
-      );
+      new Notice(s.noticeDailySkipped, 6000);
       return false;
     }
     const existing = this.app.vault.getAbstractFileByPath(dailyPath);
-    const entry = `\n<span class="gto-gemini-icon">✦</span> **Gemini会话智能提取**：[[${linkedNoteName}]]\n`;
+    const sep = s.dailyEntryLabel === "Gemini Smart Extract" ? ": " : "：";
+    const entry = `\n<span class="gto-gemini-icon">✦</span> **${s.dailyEntryLabel}**${sep}[[${linkedNoteName}]]\n`;
 
     if (existing instanceof TFile) {
       const content = await this.app.vault.read(existing);

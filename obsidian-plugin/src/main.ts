@@ -12,6 +12,7 @@ import {
   ensureSummaryNoteForArchive,
   excerptSelectionToSummary,
 } from "./excerpt";
+import { getStrings, resolveLocale } from "./i18n";
 
 export default class GeminiToObsidianPlugin extends Plugin {
   settings: GeminiToObsidianSettings = { ...DEFAULT_SETTINGS };
@@ -22,33 +23,33 @@ export default class GeminiToObsidianPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
     this.importer = new ConversationImporter(this.app, () => this.settings);
+    const s = getStrings(this.settings.language);
 
     this.statusBarEl = this.addStatusBarItem();
     this.statusBarEl.addClass("gto-status-bar");
     this.statusBarEl.onClickEvent(() => {
+      const cur = getStrings(this.settings.language);
       const activePort = this.getActivePort();
       new Notice(
         activePort
-          ? `Gemini 接收服务运行中：http://127.0.0.1:${activePort}（库：${this.app.vault.getName()}）`
-          : "Gemini 接收服务未启动，可在插件设置中开启。"
+          ? cur.noticeRunning(activePort, this.app.vault.getName())
+          : cur.noticeStopped
       );
     });
 
     this.addSettingTab(new GeminiToObsidianSettingTab(this.app, this));
 
-    // Command 1: Excerpt selected text to linked summary note with Round anchor
     this.addCommand({
       id: "excerpt-selection-to-summary",
-      name: "摘录选中内容到要点笔记（自动附带 Round 回链）",
+      name: s.cmdExcerpt,
       editorCallback: async (editor: Editor, view: MarkdownView) => {
         await excerptSelectionToSummary(this.app, editor, view, this.settings);
       },
     });
 
-    // Command 2: Open or create linked summary note for current archive
     this.addCommand({
       id: "open-or-create-summary-note",
-      name: "打开或生成当前对话的要点笔记",
+      name: s.cmdOpenSummary,
       checkCallback: (checking: boolean) => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) return false;
@@ -66,10 +67,9 @@ export default class GeminiToObsidianPlugin extends Plugin {
       },
     });
 
-    // Command 3: Copy ready-to-use prompt for Obsidian AI agents (Claudian, etc.)
     this.addCommand({
       id: "copy-agent-organize-prompt",
-      name: "复制整理提示词（交给 OB 智能体提炼当前对话）",
+      name: s.cmdCopyAgentPrompt,
       checkCallback: (checking: boolean) => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) return false;
@@ -80,30 +80,28 @@ export default class GeminiToObsidianPlugin extends Plugin {
       },
     });
 
-    // Command 4: Restart local receiver server
     this.addCommand({
       id: "restart-receiver-server",
-      name: "重启 Gemini 本机接收服务",
+      name: s.cmdRestartServer,
       callback: async () => {
+        const cur = getStrings(this.settings.language);
         await this.restartServer();
         const activePort = this.getActivePort();
         new Notice(
-          activePort
-            ? `已重启 Gemini 接收服务：127.0.0.1:${activePort}`
-            : "Gemini 接收服务未启动。"
+          activePort ? cur.noticeRestarted(activePort) : cur.noticeStopped
         );
       },
     });
 
-    // Editor right-click context menu for fast excerpting
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         if (!(view instanceof MarkdownView) || !editor.getSelection().trim()) {
           return;
         }
+        const cur = getStrings(this.settings.language);
         menu.addItem((item) => {
           item
-            .setTitle("摘录到 Gemini 要点笔记（带 Round 回链）")
+            .setTitle(cur.menuExcerpt)
             .setIcon("quote-glyph")
             .onClick(async () => {
               await excerptSelectionToSummary(
@@ -135,6 +133,10 @@ export default class GeminiToObsidianPlugin extends Plugin {
     return this.receiver?.getPort() ?? null;
   }
 
+  refreshLocalizedUi(): void {
+    this.updateStatusBar();
+  }
+
   async restartServer(): Promise<void> {
     if (this.receiver) {
       await this.receiver.stop();
@@ -153,11 +155,15 @@ export default class GeminiToObsidianPlugin extends Plugin {
       pluginVersion: this.manifest.version,
       onImport: async (payload: ImportPayload) => {
         const result = await this.importer.importConversation(payload);
-        const actionText = result.isIncrementalUpdate
-          ? `增量更新完成（新增 ${result.addedRounds} 轮，共 ${result.totalRounds} 轮）`
-          : `已导入 Gemini 对话（共 ${result.totalRounds} 轮）`;
-        const summaryHint = result.summaryUpdated ? "，已生成/更新要点笔记" : "";
-        new Notice(`✅ ${actionText}${summaryHint}`, 5000);
+        const cur = getStrings(this.settings.language);
+        const msg = result.isIncrementalUpdate
+          ? cur.noticeIncremental(
+              result.addedRounds,
+              result.totalRounds,
+              result.summaryUpdated
+            )
+          : cur.noticeImported(result.totalRounds, result.summaryUpdated);
+        new Notice(msg, 5000);
         return result;
       },
       onError: (err: Error) => {
@@ -170,11 +176,9 @@ export default class GeminiToObsidianPlugin extends Plugin {
       this.receiver = receiver;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      const cur = getStrings(this.settings.language);
       console.error("[Gemini to Obsidian] Failed to start server:", err);
-      new Notice(
-        `Gemini 接收服务启动失败（端口 ${this.settings.port}）：${msg}`,
-        7000
-      );
+      new Notice(cur.noticeStartFailed(this.settings.port, msg), 7000);
     }
 
     this.updateStatusBar();
@@ -182,21 +186,32 @@ export default class GeminiToObsidianPlugin extends Plugin {
 
   private updateStatusBar(): void {
     if (!this.statusBarEl) return;
+    const cur = getStrings(this.settings.language);
     const activePort = this.getActivePort();
     if (activePort) {
       this.statusBarEl.setText(`Gemini :${activePort}`);
       this.statusBarEl.setAttr(
         "title",
-        `Gemini to Obsidian 运行中（库：${this.app.vault.getName()}，端口 ${activePort}）`
+        cur.statusRunningTooltip(this.app.vault.getName(), activePort)
       );
     } else {
-      this.statusBarEl.setText("Gemini: 已停止");
-      this.statusBarEl.setAttr("title", "Gemini to Obsidian 接收服务未启动");
+      this.statusBarEl.setText(cur.statusStoppedText);
+      this.statusBarEl.setAttr("title", cur.statusStoppedTooltip);
     }
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const saved = await this.loadData();
+    const isEnglishDefault = !saved && resolveLocale("auto") === "en";
+    const baseDefaults: GeminiToObsidianSettings = isEnglishDefault
+      ? {
+          ...DEFAULT_SETTINGS,
+          archiveFolder: "Gemini/Archive",
+          summaryFolder: "Gemini/Notes",
+        }
+      : { ...DEFAULT_SETTINGS };
+
+    this.settings = Object.assign({}, baseDefaults, saved);
   }
 
   async saveSettings(): Promise<void> {

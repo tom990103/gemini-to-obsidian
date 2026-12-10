@@ -111,12 +111,29 @@ function copyDir(from, to) {
   }
 }
 
+const LOCALES = {
+  en: {
+    extName: { message: "Gemini to Obsidian" },
+    extDesc: {
+      message:
+        "One-click summarize and sync Gemini Web conversations into Obsidian as linked archive & summary notes.",
+    },
+  },
+  zh_CN: {
+    extName: { message: "Gemini to Obsidian" },
+    extDesc: {
+      message:
+        "在 Gemini 网页版一键自动总结，并将完整对话与精准回链要点笔记推送到 Obsidian。",
+    },
+  },
+};
+
 const baseManifest = {
   manifest_version: 3,
-  name: "Gemini to Obsidian",
-  version: "0.1.0",
-  description:
-    "在 Gemini 网页版一键插入总结指令，并将完整对话与要点笔记直接推送到 Obsidian。",
+  default_locale: "en",
+  name: "__MSG_extName__",
+  version: "0.2.0",
+  description: "__MSG_extDesc__",
   permissions: ["activeTab", "storage"],
   host_permissions: [
     "https://gemini.google.com/*",
@@ -129,7 +146,7 @@ const baseManifest = {
     128: "icons/icon128.png",
   },
   action: {
-    default_title: "Gemini to Obsidian",
+    default_title: "__MSG_extName__",
     default_popup: "popup/popup.html",
     default_icon: {
       16: "icons/icon16.png",
@@ -140,6 +157,7 @@ const baseManifest = {
     {
       matches: ["https://gemini.google.com/*"],
       js: [
+        "shared/i18n.js",
         "shared/prompt.js",
         "content/dom-to-markdown.js",
         "content/gemini-extractor.js",
@@ -159,6 +177,16 @@ function buildTarget(targetName, manifestOverride) {
   fs.mkdirSync(iconsDir, { recursive: true });
   for (const size of [16, 48, 128]) {
     fs.writeFileSync(path.join(iconsDir, `icon${size}.png`), generateIconPng(size));
+  }
+
+  for (const [loc, messages] of Object.entries(LOCALES)) {
+    const locDir = path.join(outDir, "_locales", loc);
+    fs.mkdirSync(locDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(locDir, "messages.json"),
+      JSON.stringify(messages, null, 2),
+      "utf-8"
+    );
   }
 
   const manifest = { ...baseManifest, ...manifestOverride };

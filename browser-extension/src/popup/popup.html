@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,67 +13,60 @@
         <span class="logo">G→OB</span>
         <div>
           <h1>Gemini to Obsidian</h1>
-          <p class="subtitle">一键自动总结 + 双文档精准回链</p>
+          <p id="subtitleText" class="subtitle"></p>
         </div>
       </div>
-      <span id="obStatusBadge" class="badge badge-loading">扫描中…</span>
+      <span id="obStatusBadge" class="badge badge-loading"></span>
     </header>
 
     <section class="card vault-card">
       <div class="vault-header">
-        <label for="vaultSelect">目标 Obsidian 库</label>
-        <button id="btnRefreshVaults" class="icon-btn" type="button" title="重新扫描本机已打开的 Obsidian 库">↻ 刷新</button>
+        <label id="vaultLabel" for="vaultSelect"></label>
+        <button id="btnRefreshVaults" class="icon-btn" type="button"></button>
       </div>
-      <select id="vaultSelect" class="vault-select">
-        <option value="auto">自动选择当前打开的库</option>
-      </select>
-      <p id="vaultHint" class="vault-hint">打开多个 OB 库时会自动分配端口并在此列出。</p>
+      <select id="vaultSelect" class="vault-select"></select>
+      <p id="vaultHint" class="vault-hint"></p>
     </section>
 
     <section id="notGeminiView" class="card hidden">
-      <p class="muted">请先打开 <strong>gemini.google.com</strong> 的某个聊天主题页面，再点击同步。</p>
+      <p id="notGeminiText" class="muted"></p>
     </section>
 
     <section id="geminiView" class="card">
       <div class="field">
-        <label for="titleInput">主题标题（可修改为最终笔记名）</label>
-        <input id="titleInput" type="text" placeholder="读取中…" />
+        <label id="titleLabel" for="titleInput"></label>
+        <input id="titleInput" type="text" />
       </div>
 
       <div class="meta-row">
-        <span id="roundCountTag" class="pill">当前可见：—</span>
-        <span id="summaryTag" class="pill pill-muted">同步时将自动总结并拉全历史</span>
+        <span id="roundCountTag" class="pill"></span>
+        <span id="summaryTag" class="pill pill-muted"></span>
       </div>
 
-      <button id="btnOneClickSync" class="btn btn-primary" type="button">
-        ✨ 一键总结并存入 Obsidian
-      </button>
+      <button id="btnOneClickSync" class="btn btn-primary" type="button"></button>
 
-      <button id="btnSaveRawOnly" class="link-btn" type="button">
-        跳过总结，仅保存原始对话
-      </button>
+      <button id="btnSaveRawOnly" class="link-btn" type="button"></button>
 
       <div id="resultBox" class="result-box hidden"></div>
     </section>
 
     <details class="settings">
-      <summary>⚙️ 自定义库端口与令牌（可选）</summary>
+      <summary id="settingsSummary"></summary>
       <div class="settings-body">
-        <p class="muted small">
-          默认自动扫描 27125–27134 端口，无需手动配置。若你在某个 OB 库修改了非默认端口或启用了访问令牌，可在此登记：
-        </p>
+        <p id="settingsDesc" class="muted small"></p>
 
         <div id="customVaultList" class="custom-list"></div>
 
         <div class="add-grid">
-          <input id="customNameInput" type="text" placeholder="库名称（如 obsidian）" />
-          <input id="customPortInput" type="number" min="1024" max="65535" placeholder="端口(27125)" />
+          <input id="customNameInput" type="text" />
+          <input id="customPortInput" type="number" min="1024" max="65535" />
         </div>
-        <input id="customTokenInput" type="password" placeholder="访问令牌（OB 插件未设可留空）" />
-        <button id="btnAddCustomVault" class="btn btn-small" type="button">＋ 添加 / 更新自定义库</button>
+        <input id="customTokenInput" type="password" />
+        <button id="btnAddCustomVault" class="btn btn-small" type="button"></button>
       </div>
     </details>
   </div>
+  <script src="../shared/i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

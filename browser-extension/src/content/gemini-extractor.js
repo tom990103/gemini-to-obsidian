@@ -1,7 +1,8 @@
 (function (global) {
   const ext = globalThis.browser ?? globalThis.chrome;
-  const { SUMMARY_MARKER, DEFAULT_SUMMARY_PROMPT } = global.GTO_PROMPT;
+  const { SUMMARY_MARKER, getSummaryPromptForTurns } = global.GTO_PROMPT;
   const { domToMarkdown } = global.GTO_DOM_TO_MD;
+  const { t } = global.GTO_I18N;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -287,7 +288,7 @@
       return firstUser.length > 36 ? `${firstUser.slice(0, 36)}…` : firstUser;
     }
 
-    return "未命名Gemini对话";
+    return t.untitledChat;
   }
 
   function isSummaryTurn(turn) {
@@ -298,8 +299,8 @@
       return true;
     }
     if (
-      u.includes("适合存入 Obsidian 的「要点笔记」") &&
-      a.includes("核心摘要")
+      (u.includes("适合存入 Obsidian 的「要点笔记」") && a.includes("核心摘要")) ||
+      (u.includes("Obsidian Summary Note") && a.includes("Core Summary"))
     ) {
       return true;
     }
@@ -309,9 +310,7 @@
   function extractConversation(customTitle) {
     const rawTurns = extractRawTurns();
     if (rawTurns.length === 0) {
-      throw new Error(
-        "未在当前页面检测到 Gemini 对话内容。请先打开一个有聊天记录的对话页面。"
-      );
+      throw new Error(t.errNoTurns);
     }
 
     let hasSummary = false;
@@ -404,16 +403,16 @@
     return false;
   }
 
-  async function insertAndSendSummaryPrompt() {
+  async function insertAndSendSummaryPrompt(promptText) {
     const editor = findInputEditor();
     if (!editor) {
-      throw new Error("未找到 Gemini 输入框，请确认页面已加载完成。");
+      throw new Error(t.errNoEditor);
     }
 
     editor.focus();
 
     if (editor.tagName === "TEXTAREA") {
-      editor.value = DEFAULT_SUMMARY_PROMPT;
+      editor.value = promptText;
       editor.dispatchEvent(new Event("input", { bubbles: true }));
       editor.dispatchEvent(new Event("change", { bubbles: true }));
     } else {
@@ -425,18 +424,14 @@
 
       let inserted = false;
       try {
-        inserted = document.execCommand(
-          "insertText",
-          false,
-          DEFAULT_SUMMARY_PROMPT
-        );
+        inserted = document.execCommand("insertText", false, promptText);
       } catch {
         inserted = false;
       }
 
       if (!inserted || !(editor.textContent || "").includes(SUMMARY_MARKER)) {
         editor.innerHTML = "";
-        for (const line of DEFAULT_SUMMARY_PROMPT.split("\n")) {
+        for (const line of promptText.split("\n")) {
           const p = document.createElement("p");
           p.textContent = line || "\u200B";
           editor.appendChild(p);
@@ -445,7 +440,7 @@
           new InputEvent("input", {
             bubbles: true,
             inputType: "insertText",
-            data: DEFAULT_SUMMARY_PROMPT,
+            data: promptText,
           })
         );
       }
@@ -485,7 +480,7 @@
 
     while (Date.now() - startTime < timeoutMs) {
       if (isAborted && isAborted()) {
-        throw new Error("已取消本次操作");
+        throw new Error(t.toastCancelled);
       }
 
       await sleep(450);
@@ -515,7 +510,7 @@
       }
     }
 
-    throw new Error("等待 Gemini 生成总结超时（超过 120 秒），请稍后重试。");
+    throw new Error(t.errSummaryTimeout);
   }
 
   function sendRuntimeMessage(message) {
@@ -545,7 +540,7 @@
     onStage = () => {},
   } = {}) {
     if (activeJobAbort) {
-      throw new Error("正在同步中，请稍候完成或点击按钮取消。");
+      throw new Error(t.errBusy);
     }
 
     let aborted = false;
@@ -555,18 +550,16 @@
 
     try {
       // Pre-check that target Obsidian vault is reachable BEFORE asking Gemini to summarize!
-      onStage("connecting", "检查 OB 连接…");
+      onStage("connecting", t.stageConnecting);
       const discovery = await sendRuntimeMessage({ type: "DISCOVER_VAULTS" });
       const onlineCount = discovery?.onlineCount || 0;
       if (onlineCount === 0) {
-        throw new Error(
-          "未检测到运行中的 Obsidian 插件，请先打开 Obsidian 并启用「Gemini to Obsidian」。"
-        );
+        throw new Error(t.errNoVaultRunning);
       }
 
       const initialTurns = extractRawTurns();
       if (initialTurns.length === 0) {
-        throw new Error("当前页面没有可导入的对话内容。");
+        throw new Error(t.errNoTurns);
       }
 
       const lastTurn = initialTurns[initialTurns.length - 1];
@@ -574,23 +567,24 @@
         initialTurns.length >= 2 && isSummaryTurn(lastTurn) && Boolean(lastTurn.assistant);
 
       if (!skipSummary && !alreadyHasSummary) {
-        onStage("summarizing", "自动总结中…");
-        await insertAndSendSummaryPrompt();
+        onStage("summarizing", t.stageSummarizing);
+        const promptText = getSummaryPromptForTurns(initialTurns);
+        await insertAndSendSummaryPrompt(promptText);
         await waitForSummaryCompletion(initialTurns.length, () => aborted);
       }
 
-      if (aborted) throw new Error("已取消本次操作");
+      if (aborted) throw new Error(t.toastCancelled);
 
-      onStage("loading", "加载全部回合…");
+      onStage("loading", t.stageLoading);
       await ensureAllTurnsLoaded((count) => {
         if (!aborted) {
-          onStage("loading", `加载历史 (${count}轮)…`);
+          onStage("loading", t.stageLoadingCount(count));
         }
       });
 
-      if (aborted) throw new Error("已取消本次操作");
+      if (aborted) throw new Error(t.toastCancelled);
 
-      onStage("saving", "正在写入 OB…");
+      onStage("saving", t.stageSaving);
       const payload = extractConversation(customTitle);
       const res = await sendRuntimeMessage({
         type: "SEND_TO_OBSIDIAN",
@@ -599,7 +593,7 @@
       });
 
       if (!res || !res.ok) {
-        throw new Error(res?.error || "写入 Obsidian 失败");
+        throw new Error(res?.error || t.errImportFailed);
       }
 
       return { ...res, hasSummary: payload.hasSummary };
@@ -641,7 +635,7 @@
     const btn = document.createElement("button");
     btn.id = "gto-fab";
     btn.type = "button";
-    btn.title = "点击一键让 Gemini 自动总结，并同步全部回合 + 要点笔记到 Obsidian";
+    btn.title = t.fabTitle;
 
     const iconWrap = document.createElement("span");
     iconWrap.className = "gto-fab-icon";
@@ -649,7 +643,7 @@
 
     const labelWrap = document.createElement("span");
     labelWrap.className = "gto-fab-label";
-    labelWrap.textContent = "总结并存入 OB";
+    labelWrap.textContent = t.fabLabel;
 
     btn.append(iconWrap, labelWrap);
 
@@ -658,14 +652,14 @@
       if (state === "busy") {
         btn.classList.add("gto-is-busy");
         iconWrap.innerHTML = SPINNER_ICON_SVG;
-        labelWrap.textContent = text || "处理中…";
+        labelWrap.textContent = text || t.stageSaving;
       } else if (state === "done") {
         btn.classList.add("gto-is-done");
         iconWrap.innerHTML = CHECK_ICON_SVG;
-        labelWrap.textContent = text || "已存入 OB";
+        labelWrap.textContent = text || t.fabDone("OB");
       } else {
         iconWrap.innerHTML = SPARKLE_ICON_SVG;
-        labelWrap.textContent = text || "总结并存入 OB";
+        labelWrap.textContent = text || t.fabLabel;
       }
     }
     updateFloatingButtonVisual = setButtonVisual;
@@ -674,7 +668,7 @@
       if (activeJobAbort) {
         activeJobAbort();
         setButtonVisual("idle");
-        showToast("已取消同步", false);
+        showToast(t.toastCancelled, false);
         return;
       }
 
@@ -684,13 +678,9 @@
           onStage: (_stage, text) => setButtonVisual("busy", text),
         });
 
-        const vaultTag = res.vaultName ? `「${res.vaultName}」` : "Obsidian";
-        const modeTag = res.hasSummary
-          ? "原始对话 + 要点笔记"
-          : "原始对话";
-        setButtonVisual("done", `已存入 ${res.vaultName || "OB"}`);
+        setButtonVisual("done", t.fabDone(res.vaultName || "OB"));
         showToast(
-          `✅ 已存入${vaultTag}！共 ${res.totalRounds} 轮（${modeTag}）`,
+          t.toastSuccess(res.vaultName || "Obsidian", res.totalRounds, res.hasSummary),
           false
         );
 
@@ -702,8 +692,8 @@
         showToast(
           `❌ ${
             /Extension context invalidated/i.test(err?.message || "")
-              ? "扩展刚刚更新，请按 F5 刷新当前 Gemini 页面后再试。"
-              : err.message || "导入失败"
+              ? t.toastContextInvalidated
+              : err.message || t.errImportFailed
           }`,
           true
         );
@@ -753,9 +743,11 @@
         onStage: (_stage, text) => updateFloatingButtonVisual?.("busy", text),
       })
         .then((res) => {
-          updateFloatingButtonVisual?.("done", `已存入 ${res.vaultName || "OB"}`);
-          const vaultTag = res.vaultName ? `「${res.vaultName}」` : "Obsidian";
-          showToast(`✅ 已存入${vaultTag}！共 ${res.totalRounds} 轮`, false);
+          updateFloatingButtonVisual?.("done", t.fabDone(res.vaultName || "OB"));
+          showToast(
+            t.toastSuccess(res.vaultName || "Obsidian", res.totalRounds, res.hasSummary),
+            false
+          );
           setTimeout(() => {
             if (!activeJobAbort) updateFloatingButtonVisual?.("idle");
           }, 3200);
@@ -764,13 +756,13 @@
         .catch((err) => {
           updateFloatingButtonVisual?.("idle");
           showToast(
-          `❌ ${
-            /Extension context invalidated/i.test(err?.message || "")
-              ? "扩展刚刚更新，请按 F5 刷新当前 Gemini 页面后再试。"
-              : err.message || "导入失败"
-          }`,
-          true
-        );
+            `❌ ${
+              /Extension context invalidated/i.test(err?.message || "")
+                ? t.toastContextInvalidated
+                : err.message || t.errImportFailed
+            }`,
+            true
+          );
           safeSend({ ok: false, error: err.message });
         });
       return true;

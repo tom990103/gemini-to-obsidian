@@ -1,5 +1,34 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 
+const IS_ZH = (() => {
+  try {
+    const lang = ext?.i18n?.getUILanguage?.() || navigator.language || "";
+    return /^zh/i.test(lang);
+  } catch {
+    return false;
+  }
+})();
+
+const BG_ERR = IS_ZH
+  ? {
+      noOnline:
+        "未检测到运行中的 Obsidian 插件。请先打开 Obsidian 并启用「Gemini to Obsidian」插件。",
+      targetOffline: (target, online) =>
+        `目标库「${target}」当前未打开（当前在线：${online}）。请在浏览器扩展弹窗中切换目标库，或打开该库。`,
+      httpErr: (status) => `Obsidian 返回错误（HTTP ${status}）`,
+      connectErr: (vault, port) =>
+        `无法连接 Obsidian 库「${vault}」(127.0.0.1:${port})。`,
+    }
+  : {
+      noOnline:
+        'No running Obsidian plugin detected. Open Obsidian and enable "Gemini to Obsidian".',
+      targetOffline: (target, online) =>
+        `Target vault "${target}" is currently closed (online: ${online}). Switch target vault in the extension popup or open that vault.`,
+      httpErr: (status) => `Obsidian returned an error (HTTP ${status})`,
+      connectErr: (vault, port) =>
+        `Unable to connect to Obsidian vault "${vault}" (127.0.0.1:${port}).`,
+    };
+
 const SCAN_PORT_START = 27125;
 const SCAN_PORT_COUNT = 10;
 
@@ -143,8 +172,7 @@ async function resolveTargetVault(explicitKey) {
   if (onlineVaults.length === 0) {
     return {
       ok: false,
-      error:
-        "未检测到运行中的 Obsidian 插件。请先打开 Obsidian 并启用「Gemini to Obsidian」插件。",
+      error: BG_ERR.noOnline,
     };
   }
 
@@ -172,11 +200,15 @@ async function resolveTargetVault(explicitKey) {
     return { ok: true, target: matched, discovery };
   }
 
-  const targetDisplay = desiredKey.replace(/^vault:/, "").replace(/^port:/, "端口 ");
-  const onlineNames = onlineVaults.map((v) => `${v.vault}(:${v.port})`).join("、");
+  const targetDisplay = desiredKey
+    .replace(/^vault:/, "")
+    .replace(/^port:/, IS_ZH ? "端口 " : "port ");
+  const onlineNames = onlineVaults
+    .map((v) => `${v.vault}(:${v.port})`)
+    .join(IS_ZH ? "、" : ", ");
   return {
     ok: false,
-    error: `目标库「${targetDisplay}」当前未打开（当前在线：${onlineNames}）。请在浏览器扩展弹窗中切换目标库，或打开该库。`,
+    error: BG_ERR.targetOffline(targetDisplay, onlineNames),
   };
 }
 
@@ -203,7 +235,7 @@ async function sendToObsidian(payload, targetVaultKey) {
     if (!resp.ok || !data?.ok) {
       return {
         ok: false,
-        error: data?.error || `Obsidian 返回错误（HTTP ${resp.status}）`,
+        error: data?.error || BG_ERR.httpErr(resp.status),
       };
     }
     return {
@@ -214,7 +246,7 @@ async function sendToObsidian(payload, targetVaultKey) {
   } catch {
     return {
       ok: false,
-      error: `无法连接 Obsidian 库「${target.vault}」(127.0.0.1:${target.port})。`,
+      error: BG_ERR.connectErr(target.vault, target.port),
     };
   }
 }

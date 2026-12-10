@@ -7,6 +7,7 @@ import {
   sanitizeFilename,
   updateFrontmatterFields,
 } from "./markdown";
+import { getStrings } from "./i18n";
 
 /**
  * Find the nearest `## Round N` heading at or above the given line.
@@ -62,11 +63,13 @@ export async function ensureSummaryNoteForArchive(
 
   const title =
     (typeof fm?.title === "string" && fm.title.trim()) ||
-    archiveFile.basename.replace(/^\d{4}-\d{2}-\d{2}-/, "").replace(/-原始对话$/, "");
+    archiveFile.basename
+      .replace(/^\d{4}-\d{2}-\d{2}-/, "")
+      .replace(/-(?:原始对话|Archive)$/, "");
   const safeTitle = sanitizeFilename(title);
   let targetPath = normalizePath(`${summaryFolder}/${safeTitle}.md`);
   if (app.vault.getAbstractFileByPath(targetPath)) {
-    targetPath = normalizePath(`${summaryFolder}/${safeTitle}-要点笔记.md`);
+    targetPath = normalizePath(`${summaryFolder}/${safeTitle}-Summary.md`);
   }
 
   const content = renderSummaryDocument({
@@ -76,6 +79,7 @@ export async function ensureSummaryNoteForArchive(
     archiveBasename: archiveFile.basename,
     roundCount: Number(fm?.round_count || 0),
     syncedAt: formatLocalDateTime(),
+    language: settings.language,
   });
 
   const summaryFile = await app.vault.create(targetPath, content);
@@ -96,15 +100,16 @@ export async function excerptSelectionToSummary(
   view: MarkdownView,
   settings: GeminiToObsidianSettings
 ): Promise<void> {
+  const s = getStrings(settings.language);
   const file = view.file;
   if (!file) {
-    new Notice("当前没有打开的笔记文件。");
+    new Notice(s.noticeNoActiveFile);
     return;
   }
 
   const selection = editor.getSelection().trim();
   if (!selection) {
-    new Notice("请先选中要摘录的文本。");
+    new Notice(s.noticeSelectTextFirst);
     return;
   }
 
@@ -116,18 +121,22 @@ export async function excerptSelectionToSummary(
     ? `[[${file.basename}#${roundHeading}|${roundHeading}]]`
     : `[[${file.basename}]]`;
 
-  const block = `\n> [!quote] 摘录自 ${link}\n${quoteForCallout(selection)}\n`;
+  const block = `\n> [!quote] ${s.excerptCalloutPrefix} ${link}\n${quoteForCallout(
+    selection
+  )}\n`;
   const existing = await app.vault.read(summaryFile);
 
   let updated: string;
-  if (/^## 我的摘录与批注/m.test(existing)) {
+  if (/^## (?:我的摘录与批注|My Excerpts & Notes)/m.test(existing)) {
     updated = `${existing.trimEnd()}\n${block}`;
   } else {
-    updated = `${existing.trimEnd()}\n\n## 我的摘录与批注\n${block}`;
+    updated = `${existing.trimEnd()}\n\n${s.headingManualNotes}\n${block}`;
   }
 
   await app.vault.modify(summaryFile, updated);
-  new Notice(`已摘录到《${summaryFile.basename}》（附带 ${roundHeading || "原稿"} 回链）`);
+  new Notice(
+    s.noticeExcerpted(summaryFile.basename, roundHeading || s.excerptFallbackSource)
+  );
 }
 
 export async function copyAgentOrganizePrompt(
@@ -135,15 +144,15 @@ export async function copyAgentOrganizePrompt(
   archiveFile: TFile,
   settings: GeminiToObsidianSettings
 ): Promise<void> {
+  const s = getStrings(settings.language);
   const summaryFile = await ensureSummaryNoteForArchive(app, archiveFile, settings);
-  const prompt = [
-    `请阅读原始对话文档 [[${archiveFile.basename}]]（路径：${archiveFile.path}），帮我提炼整理并更新到要点笔记 [[${summaryFile.basename}]]（路径：${summaryFile.path}）。`,
-    "要求：",
-    "1. 提炼「核心摘要」「关键要点」「关键代码/实操步骤」「待办与延伸思考」。",
-    `2. 每条关键要点末尾必须附带指向原始对话对应回合的精确双链，格式如 [[${archiveFile.basename}#Round 3|Round 3]]，方便后续倒查原话。`,
-    "3. 保留要点笔记中已有的「## 我的摘录与批注」章节内容，不要删除。",
-  ].join("\n");
+  const prompt = s.agentPrompt(
+    archiveFile.basename,
+    archiveFile.path,
+    summaryFile.basename,
+    summaryFile.path
+  );
 
   await navigator.clipboard.writeText(prompt);
-  new Notice(`已复制整理指令！可直接粘贴给 OB 智能体加工《${summaryFile.basename}》`);
+  new Notice(s.noticePromptCopied(summaryFile.basename));
 }
