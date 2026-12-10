@@ -82,6 +82,15 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
    - Save both the full **Archive Note** and the linked **Summary Note** into your selected Obsidian vault
 4. To archive the raw conversation without auto-summarizing (e.g., to process it later with an Obsidian AI agent), open the toolbar popup and click **跳过总结，仅保存原始对话**.
 
+### Recommended Plugin Settings (Obsidian Settings → Gemini to Obsidian)
+- **Collapse Gemini Answers in Archive Notes (`折叠原始对话中的 Gemini 回答`)**:
+  - **Enabled**: Wraps each assistant response inside a collapsible callout block so long multi-turn conversations stay compact and easy to scan.
+  - **Disabled (default)**: Renders full responses inline for effortless continuous reading, highlighting/excerpting, or direct consumption by Obsidian AI agents.
+- **Auto-Append to Today's Daily Note (`导入后自动追加到当天日记`)**:
+  - Automatically detects your vault's built-in **Daily Notes** or **Periodic Notes** folder, date format, and template—zero manual path configuration required.
+  - Appends a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini会话智能提取**：[[Note Name]]`) to the end of today's daily note (creating the note from your configured template if it does not exist yet).
+  - If neither **Daily Notes** nor **Periodic Notes** is enabled in the current vault, the plugin displays a clear reminder and safely skips daily-note writing without creating stray files in your vault root.
+
 ---
 
 ## License
