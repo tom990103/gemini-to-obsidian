@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { execSync } from "child_process";
 import { fileURLToPath } from "url";
 
@@ -8,6 +9,103 @@ const rootDir = path.resolve(__dirname, "..");
 const pluginDir = path.join(rootDir, "obsidian-plugin");
 const distDir = path.join(rootDir, "dist");
 const releaseDir = path.join(rootDir, "release");
+
+// Pure Node.js ZIP writer that ALWAYS uses POSIX forward slashes ('/')
+// so Mozilla AMO & cross-platform unzippers accept every archive cleanly.
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function collectFiles(baseDir, currentDir = baseDir, list = []) {
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      collectFiles(baseDir, fullPath, list);
+    } else if (entry.isFile()) {
+      const relPosix = path
+        .relative(baseDir, fullPath)
+        .split(path.sep)
+        .join("/");
+      list.push({ fullPath, relPosix });
+    }
+  }
+  return list;
+}
+
+function zipFolder(sourceFolder, zipPath) {
+  if (fs.existsSync(zipPath)) fs.rmSync(zipPath, { force: true });
+  const files = collectFiles(sourceFolder).sort((a, b) =>
+    a.relPosix.localeCompare(b.relPosix)
+  );
+
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { fullPath, relPosix } of files) {
+    const data = fs.readFileSync(fullPath);
+    const compressed = zlib.deflateRawSync(data, { level: 9 });
+    const nameBuf = Buffer.from(relPosix, "utf-8");
+    const checksum = crc32(data);
+
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(0x04034b50, 0); // local file header sig
+    localHeader.writeUInt16LE(20, 4); // version needed
+    localHeader.writeUInt16LE(0x0800, 6); // UTF-8 flag
+    localHeader.writeUInt16LE(8, 8); // deflate
+    localHeader.writeUInt16LE(0, 10); // mod time
+    localHeader.writeUInt16LE(0x5421, 12); // mod date
+    localHeader.writeUInt32LE(checksum, 14);
+    localHeader.writeUInt32LE(compressed.length, 18);
+    localHeader.writeUInt32LE(data.length, 22);
+    localHeader.writeUInt16LE(nameBuf.length, 26);
+    localHeader.writeUInt16LE(0, 28); // extra len
+
+    localParts.push(localHeader, nameBuf, compressed);
+
+    const centralHeader = Buffer.alloc(46);
+    centralHeader.writeUInt32LE(0x02014b50, 0); // central dir sig
+    centralHeader.writeUInt16LE(20, 4); // version made by
+    centralHeader.writeUInt16LE(20, 6); // version needed
+    centralHeader.writeUInt16LE(0x0800, 8); // UTF-8 flag
+    centralHeader.writeUInt16LE(8, 10); // deflate
+    centralHeader.writeUInt16LE(0, 12); // mod time
+    centralHeader.writeUInt16LE(0x5421, 14); // mod date
+    centralHeader.writeUInt32LE(checksum, 16);
+    centralHeader.writeUInt32LE(compressed.length, 20);
+    centralHeader.writeUInt32LE(data.length, 24);
+    centralHeader.writeUInt16LE(nameBuf.length, 28);
+    centralHeader.writeUInt16LE(0, 30); // extra len
+    centralHeader.writeUInt16LE(0, 32); // comment len
+    centralHeader.writeUInt16LE(0, 34); // disk start
+    centralHeader.writeUInt16LE(0, 36); // internal attrs
+    centralHeader.writeUInt32LE(0, 38); // external attrs
+    centralHeader.writeUInt32LE(offset, 42); // relative offset
+
+    centralParts.push(centralHeader, nameBuf);
+    offset += localHeader.length + nameBuf.length + compressed.length;
+  }
+
+  const centralDirBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralDirBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  fs.writeFileSync(zipPath, Buffer.concat([...localParts, centralDirBuf, eocd]));
+}
 
 console.log("1/3 Building browser extensions...");
 execSync(`node "${path.join(__dirname, "build-extensions.mjs")}"`, {
@@ -33,13 +131,6 @@ for (const file of ["main.js", "manifest.json", "styles.css"]) {
   fs.copyFileSync(src, path.join(standalonePluginDir, file));
   // Also place top-level copies in release/ for direct GitHub Release / BRAT upload
   fs.copyFileSync(src, path.join(releaseDir, file));
-}
-
-function zipFolder(sourceFolder, zipPath) {
-  if (fs.existsSync(zipPath)) fs.rmSync(zipPath, { force: true });
-  // Use Windows PowerShell Compress-Archive (built-in, zero external dependencies)
-  const cmd = `powershell -NoProfile -Command "Compress-Archive -Path '${sourceFolder}\\*' -DestinationPath '${zipPath}' -Force"`;
-  execSync(cmd, { stdio: "inherit" });
 }
 
 zipFolder(
