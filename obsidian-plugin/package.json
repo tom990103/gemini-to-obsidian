@@ -1,6 +1,6 @@
 {
   "name": "gemini-to-obsidian-plugin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Receive Gemini web conversations from browser extension, archive full turns, and organize linked summary notes.",
   "main": "main.js",
   "scripts": {

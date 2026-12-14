@@ -360,9 +360,11 @@ export class ConversationImporter {
       return false;
     }
     const existing = this.app.vault.getAbstractFileByPath(dailyPath);
-    const sep = s.dailyEntryLabel === "Gemini Smart Extract" ? ": " : "：";
-    const entryLine = `<span class="gto-gemini-icon">✦</span> **${s.dailyEntryLabel}**${sep}[[${linkedNoteName}]]`;
     const marker = (settings.dailyNoteInsertMarker || "").trim();
+    const sep = s.dailyEntryLabel === "Gemini Smart Extract" ? ": " : "：";
+    const entryLine = marker
+      ? `<span class="gto-gemini-icon">✦</span> [[${linkedNoteName}]]`
+      : `<span class="gto-gemini-icon">✦</span> **${s.dailyEntryLabel}**${sep}[[${linkedNoteName}]]`;
 
     if (existing instanceof TFile) {
       const content = await this.app.vault.read(existing);

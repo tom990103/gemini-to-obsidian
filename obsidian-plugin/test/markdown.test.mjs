@@ -250,7 +250,7 @@ test("bilingual rendering produces English and Chinese notes and preserves manua
   assert.match(enSummary, /status: extracted/);
 });
 
-test("insertEntryIntoDailyNote inserts under heading, replaces empty bullet, stacks items, and handles missing marker", async () => {
+test("insertEntryIntoDailyNote inserts under heading with blank line, replaces empty bullet, stacks items, and handles missing marker", async () => {
   const { insertEntryIntoDailyNote } = await loadTsModule("src/markdown.ts");
 
   const tpl = [
@@ -263,35 +263,35 @@ test("insertEntryIntoDailyNote inserts under heading, replaces empty bullet, sta
     "- ",
     "",
     "---",
-    "## Gemini资源导入",
+    "## Gemini会话智能提取",
     "-  ",
     "",
     "---",
     "# 每日提问",
   ].join("\n");
 
-  const entry1 = '<span class="gto-gemini-icon">✦</span> **Gemini会话智能提取**：[[笔记一]]';
-  const entry2 = '<span class="gto-gemini-icon">✦</span> **Gemini会话智能提取**：[[笔记二]]';
+  const entry1 = '<span class="gto-gemini-icon">✦</span> [[笔记一]]';
+  const entry2 = '<span class="gto-gemini-icon">✦</span> [[笔记二]]';
 
-  // 1st insert replaces empty placeholder bullet inside ## Gemini资源导入
-  const after1 = insertEntryIntoDailyNote(tpl, entry1, "Gemini资源导入");
-  assert.match(after1, /## Gemini资源导入\n<span class="gto-gemini-icon">✦<\/span> \*\*Gemini会话智能提取\*\*：\[\[笔记一\]\]\n\n---/);
-  assert.doesNotMatch(after1, /## Gemini资源导入\n-  /);
+  // 1st insert leaves a blank line after heading and replaces empty placeholder bullet
+  const after1 = insertEntryIntoDailyNote(tpl, entry1, "Gemini会话智能提取");
+  assert.match(after1, /## Gemini会话智能提取\n\n<span class="gto-gemini-icon">✦<\/span> \[\[笔记一\]\]\n\n---/);
+  assert.doesNotMatch(after1, /## Gemini会话智能提取\n-  /);
 
   // 2nd insert stacks cleanly right below 1st entry and above ---
-  const after2 = insertEntryIntoDailyNote(after1, entry2, "## Gemini资源导入");
+  const after2 = insertEntryIntoDailyNote(after1, entry2, "## Gemini会话智能提取");
   assert.match(
     after2,
-    /## Gemini资源导入\n<span class="gto-gemini-icon">✦<\/span> \*\*Gemini会话智能提取\*\*：\[\[笔记一\]\]\n<span class="gto-gemini-icon">✦<\/span> \*\*Gemini会话智能提取\*\*：\[\[笔记二\]\]\n\n---/
+    /## Gemini会话智能提取\n\n<span class="gto-gemini-icon">✦<\/span> \[\[笔记一\]\]\n<span class="gto-gemini-icon">✦<\/span> \[\[笔记二\]\]\n\n---/
   );
 
-  // Missing section creates ## Gemini资源导入 cleanly at end
+  // Missing section creates ## Gemini会话智能提取 + blank line + entry at end
   const plainNote = "# 2026-12-14\n\n今日记录";
-  const afterMissing = insertEntryIntoDailyNote(plainNote, entry1, "Gemini资源导入");
-  assert.match(afterMissing, /今日记录\n\n## Gemini资源导入\n<span class="gto-gemini-icon">✦<\/span> \*\*Gemini会话智能提取\*\*：\[\[笔记一\]\]\n$/);
+  const afterMissing = insertEntryIntoDailyNote(plainNote, entry1, "Gemini会话智能提取");
+  assert.match(afterMissing, /今日记录\n\n## Gemini会话智能提取\n\n<span class="gto-gemini-icon">✦<\/span> \[\[笔记一\]\]\n$/);
 
-  // Tag marker support (#Gemini资源导入)
-  const tagNote = "# 今日\n#Gemini资源导入\n\n---";
-  const afterTag = insertEntryIntoDailyNote(tagNote, entry1, "#Gemini资源导入");
-  assert.match(afterTag, /#Gemini资源导入\n<span class="gto-gemini-icon">✦<\/span> \*\*Gemini会话智能提取\*\*：\[\[笔记一\]\]\n\n---/);
+  // Tag marker support (#Gemini会话智能提取)
+  const tagNote = "# 今日\n#Gemini会话智能提取\n\n---";
+  const afterTag = insertEntryIntoDailyNote(tagNote, entry1, "#Gemini会话智能提取");
+  assert.match(afterTag, /#Gemini会话智能提取\n\n<span class="gto-gemini-icon">✦<\/span> \[\[笔记一\]\]\n\n---/);
 });

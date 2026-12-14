@@ -1,7 +1,7 @@
 {
   "id": "gemini-to-obsidian",
   "name": "Gemini to Obsidian",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.4.0",
   "description": "One-click summarize and sync Gemini Web conversations into Obsidian as linked archive & summary notes.",
   "author": "tom990103",

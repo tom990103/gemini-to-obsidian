@@ -208,6 +208,7 @@ export default class GeminiToObsidianPlugin extends Plugin {
           ...DEFAULT_SETTINGS,
           archiveFolder: "Gemini/Archive",
           summaryFolder: "Gemini/Notes",
+          dailyNoteInsertMarker: "Gemini Smart Extract",
         }
       : { ...DEFAULT_SETTINGS };
 

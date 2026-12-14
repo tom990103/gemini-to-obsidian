@@ -491,9 +491,9 @@ export function insertEntryIntoDailyNote(
       ? rawMarker
       : `## ${plainMarker}`;
     if (!normalized.trim()) {
-      return `${sectionHeader}\n${cleanEntry}\n`;
+      return `${sectionHeader}\n\n${cleanEntry}\n`;
     }
-    return `${normalized.trimEnd()}\n\n${sectionHeader}\n${cleanEntry}\n`;
+    return `${normalized.trimEnd()}\n\n${sectionHeader}\n\n${cleanEntry}\n`;
   }
 
   // Find the boundary of this section (next heading of same/higher level or horizontal rule)
@@ -525,16 +525,42 @@ export function insertEntryIntoDailyNote(
     nonEmptyIndices.length === 1 &&
     /^\s*[-*+]\s*$/.test(lines[nonEmptyIndices[0]])
   ) {
-    lines[nonEmptyIndices[0]] = cleanEntry;
+    const placeholderIdx = nonEmptyIndices[0];
+    if (placeholderIdx === matchIdx + 1) {
+      lines.splice(placeholderIdx, 1, "", cleanEntry);
+    } else {
+      lines[placeholderIdx] = cleanEntry;
+    }
     return `${lines.join("\n").trimEnd()}\n`;
   }
 
-  // Insert right after the last non-empty line inside the section (or directly below heading)
-  const insertPos =
-    nonEmptyIndices.length > 0
-      ? nonEmptyIndices[nonEmptyIndices.length - 1] + 1
-      : matchIdx + 1;
-
-  lines.splice(insertPos, 0, cleanEntry);
+  // Insert right after the last non-empty line inside the section,
+  // or leave one blank line below the heading when inserting the first item.
+  if (nonEmptyIndices.length > 0) {
+    const insertPos = nonEmptyIndices[nonEmptyIndices.length - 1] + 1;
+    lines.splice(insertPos, 0, cleanEntry);
+  } else {
+    if (matchIdx + 1 < sectionEnd && lines[matchIdx + 1].trim() === "") {
+      const needsTrailingBlank =
+        matchIdx + 2 === sectionEnd &&
+        sectionEnd < lines.length &&
+        /^(?:---+|\*\*\*+|___+)$/.test(lines[sectionEnd].trim());
+      if (needsTrailingBlank) {
+        lines.splice(matchIdx + 2, 0, cleanEntry, "");
+      } else {
+        lines.splice(matchIdx + 2, 0, cleanEntry);
+      }
+    } else {
+      const needsTrailingBlank =
+        matchIdx + 1 === sectionEnd &&
+        sectionEnd < lines.length &&
+        /^(?:---+|\*\*\*+|___+)$/.test(lines[sectionEnd].trim());
+      if (needsTrailingBlank) {
+        lines.splice(matchIdx + 1, 0, "", cleanEntry, "");
+      } else {
+        lines.splice(matchIdx + 1, 0, "", cleanEntry);
+      }
+    }
+  }
   return `${lines.join("\n").trimEnd()}\n`;
 }

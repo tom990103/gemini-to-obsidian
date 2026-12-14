@@ -112,8 +112,8 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
   - Inserts a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini Smart Extract**: [[Note Name]]`) into today's daily note (creating the note from your configured template if it does not exist yet).
   - If neither **Daily Notes** nor **Periodic Notes** is enabled in the current vault, the plugin displays a clear reminder and safely skips daily-note writing without creating stray files in your vault root.
 - **Daily note section heading / marker (optional)**:
-  - Leave blank to append at the end of the daily note, or enter a heading/tag from your daily template (e.g. `Gemini Imports`, `## Gemini Imports`, or `#GeminiImports`).
-  - The plugin inserts entries neatly underneath that heading right before the next section or `---` divider (automatically replacing a lone empty `- ` template placeholder, or creating the section if it does not exist yet).
+  - Defaults to **`Gemini Smart Extract`** (or `Gemini会话智能提取` in Chinese), and can be customized to any heading/tag in your daily template (leave blank to append directly at the end of the daily note).
+  - Inserts clean Gemini-badged links (`✦ [[Note Name]]`, without repeating the section label on every line) beneath that heading with a blank line after the title and right before the next section or `---` divider (auto-creating the section if missing).
 
 ---
 

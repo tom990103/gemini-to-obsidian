@@ -53,5 +53,5 @@ export const DEFAULT_SETTINGS: GeminiToObsidianSettings = {
   openAfterImport: "summary",
   collapseAssistantCallout: false,
   appendToDailyNote: false,
-  dailyNoteInsertMarker: "",
+  dailyNoteInsertMarker: "Gemini会话智能提取",
 };
