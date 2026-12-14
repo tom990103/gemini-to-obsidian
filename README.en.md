@@ -84,20 +84,12 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
 3. Click **Load unpacked** and select the extracted folder.
 4. Pin the extension to your toolbar; click the extension icon to choose your target vault from the auto-discovered **Target Obsidian Vault** dropdown.
 
-### Firefox (Permanent Install & Temporary Testing)
-> Note: Standard **Firefox Release** requires cryptographic signing for permanent extensions (`about:debugging` temporary add-ons are cleared on restart). Use Option A below to permanently install on Standard Firefox:
+### Firefox (Mozilla-Signed Permanent Install)
+1. Download **`gemini-to-obsidian-firefox.xpi`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases) (officially signed by Mozilla for standard Firefox Release).
+2. Drag the downloaded `.xpi` file directly into any Firefox window and click **Add** to install permanently (persists across restarts).
+3. Right-click the extension icon and choose **Pin to Toolbar** for quick vault switching.
 
-- **Option A: Standard Firefox Permanent Install (Recommended — Free Self-Signing in 1–5 min)**
-  1. Download **`gemini-to-obsidian-firefox.xpi`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases).
-  2. Sign in to [addons.mozilla.org/developers/addon/submit/distribution](https://addons.mozilla.org/developers/addon/submit/distribution), choose **"On your own"** (unlisted self-distribution), and upload `gemini-to-obsidian-firefox.xpi`.
-  3. Download the signed `.xpi` once automated signing completes (usually 1–5 minutes) and drag it into Firefox to install permanently.
-  4. *(CLI option: get API keys from [AMO API Keys](https://addons.mozilla.org/developers/addon/api/key/) and run `node scripts/sign-firefox.mjs`.)*
-- **Option B: Firefox Developer Edition / ESR Permanent Install**
-  1. Open `about:config`, set `xpinstall.signatures.required` to `false`.
-  2. Open `about:addons` → gear icon → **Install Add-on From File…** → select `gemini-to-obsidian-firefox.xpi`.
-- **Option C: Temporary Load (Removed on Restart)**
-  1. Download and unzip `gemini-to-obsidian-firefox.zip` (or use `dist/extension-firefox`).
-  2. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`.
+*(For developers building a modified fork from source: sign your custom build via [Mozilla Developer Hub](https://addons.mozilla.org/developers/addon/submit/distribution) under "On your own" or run `node scripts/sign-firefox.mjs`.)*
 
 ---
 

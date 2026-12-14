@@ -83,20 +83,12 @@ node scripts/deploy-to-vault.mjs "<你的 Obsidian 库路径>"
 3. 点击 **「加载解压缩的扩展」**，选中刚刚解压得到的文件夹。
 4. 建议将扩展固定到工具栏；点开扩展图标即可在顶部 **「目标 Obsidian 库」** 下拉菜单中选择要写入的库。
 
-### Firefox（永久安装与临时测试）
-> 说明：Firefox **正式版**由 Mozilla 强制校验扩展数字签名；通过 `about:debugging` 加载的临时扩展在重启浏览器后会自动卸载。如需**永久保留（重启不掉）**，请按下方方案 A 完成免费自用签名：
+### Firefox（官方已签名，永久安装）
+1. 从 [Releases 页面](https://github.com/tom990103/gemini-to-obsidian/releases) 下载 **`gemini-to-obsidian-firefox.xpi`**（已通过 Mozilla 官方签名，适用于正式版 Firefox）。
+2. 将下载好的 `.xpi` 文件**直接拖进 Firefox 浏览器窗口**，在弹出提示中点击 **「添加」** 即可永久安装（重启浏览器不会消失）。
+3. 建议在工具栏右键扩展图标 → **「固定到工具栏」**，方便随时切换目标 Obsidian 库。
 
-- **方案 A：正式版 Firefox 永久安装（推荐 · 免费自用签名，1–5 分钟完成）**
-  1. 从 [Releases 页面](https://github.com/tom990103/gemini-to-obsidian/releases) 下载 **`gemini-to-obsidian-firefox.xpi`**。
-  2. 登录 Mozilla 开发者中心：[addons.mozilla.org/developers/addon/submit/distribution](https://addons.mozilla.org/developers/addon/submit/distribution)，选择 **「On your own / 仅自己分发（不公开上架）」**，上传 `gemini-to-obsidian-firefox.xpi`。
-  3. 通常 1–5 分钟自动完成签名，下载签名后的 `.xpi` 文件，直接拖进 Firefox 窗口确认安装即可**永久生效，重启不会丢失**。
-  4. *（开发者命令行方式：也可在 [AMO API Key 页面](https://addons.mozilla.org/developers/addon/api/key/) 获取凭据后，运行 `node scripts/sign-firefox.mjs` 一键自动签名。）*
-- **方案 B：Firefox Developer Edition / ESR 永久安装**
-  1. 在地址栏输入 `about:config`，搜索 `xpinstall.signatures.required` 并双击改为 `false`。
-  2. 打开 `about:addons` → 点击右上角齿轮 → **「从文件安装附加组件…」** → 选择 `gemini-to-obsidian-firefox.xpi` 即可永久生效。
-- **方案 C：临时体验（重启会卸载）**
-  1. 下载并解压 `gemini-to-obsidian-firefox.zip`（或源码目录 `dist/extension-firefox`）。
-  2. 地址栏输入 `about:debugging#/runtime/this-firefox` → **「临时载入附加组件…」** → 选中 `manifest.json`。
+*(注：若你修改了源码自行构建了新的未签名 `.xpi`，可上传至 [Mozilla 开发者中心](https://addons.mozilla.org/developers/addon/submit/distribution) 选「由您自己托管」免费自动签名，或使用 `node scripts/sign-firefox.mjs` 签名。)*
 
 ---
 
