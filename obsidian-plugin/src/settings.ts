@@ -194,6 +194,19 @@ export class GeminiToObsidianSettingTab extends PluginSettingTab {
 
     containerEl.appendChild(warnEl);
     updateDailyWarning();
+
+    new Setting(containerEl)
+      .setName(s.settingDailyMarkerName)
+      .setDesc(s.settingDailyMarkerDesc)
+      .addText((text) =>
+        text
+          .setPlaceholder(s.settingDailyMarkerPlaceholder)
+          .setValue(this.plugin.settings.dailyNoteInsertMarker || "")
+          .onChange(async (value) => {
+            this.plugin.settings.dailyNoteInsertMarker = value.trim();
+            await this.plugin.saveSettings();
+          })
+      );
   }
 
   private renderStatusBanner(el: HTMLElement): void {

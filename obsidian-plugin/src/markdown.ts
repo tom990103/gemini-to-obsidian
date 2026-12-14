@@ -416,3 +416,125 @@ export function updateFrontmatterFields(
 
   return content.replace(match[0], `---\n${nextLines.join("\n")}\n---`);
 }
+
+/**
+ * Insert a single-line daily note entry neatly under a specified heading or tag marker
+ * (e.g. "Gemini资源导入", "## Gemini资源导入", or "#Gemini资源导入").
+ * - If marker is empty, appends to the end of the note.
+ * - If marker is found as a heading or tag line, inserts inside that section right before
+ *   the next heading or horizontal rule (`---`), replacing a lone empty `- ` placeholder.
+ * - If marker is not yet present in the note, creates a clean `## <marker>` section at the end.
+ */
+export function insertEntryIntoDailyNote(
+  content: string,
+  entryLine: string,
+  marker: string
+): string {
+  const cleanEntry = entryLine.trim();
+  const rawMarker = (marker || "").trim();
+  const normalized = (content || "").replace(/\r\n/g, "\n");
+
+  if (!rawMarker) {
+    if (!normalized.trim()) return `${cleanEntry}\n`;
+    return `${normalized.trimEnd()}\n\n${cleanEntry}\n`;
+  }
+
+  const headingSpecMatch = rawMarker.match(/^(#{1,6})\s+(.+)$/);
+  const isTagMarker = !headingSpecMatch && /^#[^\s#]+$/.test(rawMarker);
+  const plainMarker = (headingSpecMatch ? headingSpecMatch[2] : rawMarker).trim();
+  const plainLower = plainMarker.toLowerCase();
+
+  const lines = normalized.split("\n");
+
+  // Skip YAML frontmatter if present
+  let searchStart = 0;
+  if (lines[0]?.trim() === "---") {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === "---") {
+        searchStart = i + 1;
+        break;
+      }
+    }
+  }
+
+  let matchIdx = -1;
+  let matchedHeadingLevel = 0;
+
+  for (let i = searchStart; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    const hMatch = trimmed.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    if (hMatch) {
+      const hText = hMatch[2].trim().toLowerCase();
+      if (hText === plainLower) {
+        matchIdx = i;
+        matchedHeadingLevel = hMatch[1].length;
+        break;
+      }
+    }
+    if (isTagMarker) {
+      if (trimmed.toLowerCase() === plainLower || trimmed.includes(rawMarker)) {
+        matchIdx = i;
+        matchedHeadingLevel = 0;
+        break;
+      }
+    } else if (!headingSpecMatch && trimmed.toLowerCase() === plainLower) {
+      matchIdx = i;
+      matchedHeadingLevel = 0;
+      break;
+    }
+  }
+
+  if (matchIdx === -1) {
+    const sectionHeader = headingSpecMatch
+      ? rawMarker
+      : isTagMarker
+      ? rawMarker
+      : `## ${plainMarker}`;
+    if (!normalized.trim()) {
+      return `${sectionHeader}\n${cleanEntry}\n`;
+    }
+    return `${normalized.trimEnd()}\n\n${sectionHeader}\n${cleanEntry}\n`;
+  }
+
+  // Find the boundary of this section (next heading of same/higher level or horizontal rule)
+  let sectionEnd = lines.length;
+  for (let i = matchIdx + 1; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+      sectionEnd = i;
+      break;
+    }
+    const nextH = trimmed.match(/^(#{1,6})\s+/);
+    if (nextH) {
+      if (matchedHeadingLevel === 0 || nextH[1].length <= matchedHeadingLevel) {
+        sectionEnd = i;
+        break;
+      }
+    }
+  }
+
+  // Check if the section only has an empty bullet placeholder like "-  "
+  const nonEmptyIndices: number[] = [];
+  for (let i = matchIdx + 1; i < sectionEnd; i++) {
+    if (lines[i].trim() !== "") {
+      nonEmptyIndices.push(i);
+    }
+  }
+
+  if (
+    nonEmptyIndices.length === 1 &&
+    /^\s*[-*+]\s*$/.test(lines[nonEmptyIndices[0]])
+  ) {
+    lines[nonEmptyIndices[0]] = cleanEntry;
+    return `${lines.join("\n").trimEnd()}\n`;
+  }
+
+  // Insert right after the last non-empty line inside the section (or directly below heading)
+  const insertPos =
+    nonEmptyIndices.length > 0
+      ? nonEmptyIndices[nonEmptyIndices.length - 1] + 1
+      : matchIdx + 1;
+
+  lines.splice(insertPos, 0, cleanEntry);
+  return `${lines.join("\n").trimEnd()}\n`;
+}

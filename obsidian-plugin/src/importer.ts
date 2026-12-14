@@ -8,6 +8,7 @@ import {
   extractManualNotesSection,
   formatLocalDate,
   formatLocalDateTime,
+  insertEntryIntoDailyNote,
   renderArchiveDocument,
   renderRoundSection,
   renderSummaryDocument,
@@ -351,7 +352,8 @@ export class ConversationImporter {
     _title: string,
     now: Date
   ): Promise<boolean> {
-    const s = getStrings(this.getSettings().language);
+    const settings = this.getSettings();
+    const s = getStrings(settings.language);
     const { path: dailyPath, config } = resolveTodayDailyNotePath(this.app, now);
     if (!config.enabled || !dailyPath) {
       new Notice(s.noticeDailySkipped, 6000);
@@ -359,14 +361,16 @@ export class ConversationImporter {
     }
     const existing = this.app.vault.getAbstractFileByPath(dailyPath);
     const sep = s.dailyEntryLabel === "Gemini Smart Extract" ? ": " : "：";
-    const entry = `\n<span class="gto-gemini-icon">✦</span> **${s.dailyEntryLabel}**${sep}[[${linkedNoteName}]]\n`;
+    const entryLine = `<span class="gto-gemini-icon">✦</span> **${s.dailyEntryLabel}**${sep}[[${linkedNoteName}]]`;
+    const marker = (settings.dailyNoteInsertMarker || "").trim();
 
     if (existing instanceof TFile) {
       const content = await this.app.vault.read(existing);
       if (content.includes(`[[${linkedNoteName}]]`)) {
         return false;
       }
-      await this.app.vault.modify(existing, `${content.trimEnd()}\n${entry}`);
+      const nextContent = insertEntryIntoDailyNote(content, entryLine, marker);
+      await this.app.vault.modify(existing, nextContent);
       return true;
     }
 
@@ -388,14 +392,15 @@ export class ConversationImporter {
         const fileTitle = dailyPath.split("/").pop()?.replace(/\.md$/i, "") || dateStr;
         baseContent = rawTpl
           .replace(/\{\{date\}\}/gi, dateStr)
-          .replace(/\{\{title\}\}/gi, fileTitle)
-          .trimEnd();
+          .replace(/\{\{title\}\}/gi, fileTitle);
       }
     }
 
-    const initialContent = baseContent
-      ? `${baseContent}\n${entry}`
-      : `${entry.trimStart()}`;
+    const initialContent = insertEntryIntoDailyNote(
+      baseContent,
+      entryLine,
+      marker
+    );
     await this.app.vault.create(dailyPath, initialContent);
     return true;
   }

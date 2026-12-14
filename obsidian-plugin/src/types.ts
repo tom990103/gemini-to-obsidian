@@ -39,6 +39,7 @@ export interface GeminiToObsidianSettings {
   openAfterImport: OpenAfterImportMode;
   collapseAssistantCallout: boolean;
   appendToDailyNote: boolean;
+  dailyNoteInsertMarker: string;
 }
 
 export const DEFAULT_SETTINGS: GeminiToObsidianSettings = {
@@ -52,4 +53,5 @@ export const DEFAULT_SETTINGS: GeminiToObsidianSettings = {
   openAfterImport: "summary",
   collapseAssistantCallout: false,
   appendToDailyNote: false,
+  dailyNoteInsertMarker: "",
 };

@@ -132,7 +132,7 @@ const baseManifest = {
   manifest_version: 3,
   default_locale: "en",
   name: "__MSG_extName__",
-  version: "0.2.0",
+  version: "1.0.0",
   description: "__MSG_extDesc__",
   permissions: ["activeTab", "storage"],
   host_permissions: [
@@ -210,8 +210,11 @@ buildTarget("extension-firefox", {
   },
   browser_specific_settings: {
     gecko: {
-      id: "gemini-to-obsidian@local.dev",
+      id: "gemini-to-obsidian@tom990103.github.io",
       strict_min_version: "109.0",
+      data_collection_permissions: {
+        required: ["none"],
+      },
     },
   },
 });

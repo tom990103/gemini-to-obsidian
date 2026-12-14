@@ -84,10 +84,20 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
 3. Click **Load unpacked** and select the extracted folder.
 4. Pin the extension to your toolbar; click the extension icon to choose your target vault from the auto-discovered **Target Obsidian Vault** dropdown.
 
-### Firefox
-1. Download **`gemini-to-obsidian-firefox.zip`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases) and unzip it (or use `dist/extension-firefox` from source).
-2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
-3. Select the `manifest.json` inside the unzipped folder. *(Note: Temporary add-ons in standard Firefox are removed on browser restart; Chrome or Edge is recommended for daily use.)*
+### Firefox (Permanent Install & Temporary Testing)
+> Note: Standard **Firefox Release** requires cryptographic signing for permanent extensions (`about:debugging` temporary add-ons are cleared on restart). Use Option A below to permanently install on Standard Firefox:
+
+- **Option A: Standard Firefox Permanent Install (Recommended — Free Self-Signing in 1–5 min)**
+  1. Download **`gemini-to-obsidian-firefox.xpi`** from [Releases](https://github.com/tom990103/gemini-to-obsidian/releases).
+  2. Sign in to [addons.mozilla.org/developers/addon/submit/distribution](https://addons.mozilla.org/developers/addon/submit/distribution), choose **"On your own"** (unlisted self-distribution), and upload `gemini-to-obsidian-firefox.xpi`.
+  3. Download the signed `.xpi` once automated signing completes (usually 1–5 minutes) and drag it into Firefox to install permanently.
+  4. *(CLI option: get API keys from [AMO API Keys](https://addons.mozilla.org/developers/addon/api/key/) and run `node scripts/sign-firefox.mjs`.)*
+- **Option B: Firefox Developer Edition / ESR Permanent Install**
+  1. Open `about:config`, set `xpinstall.signatures.required` to `false`.
+  2. Open `about:addons` → gear icon → **Install Add-on From File…** → select `gemini-to-obsidian-firefox.xpi`.
+- **Option C: Temporary Load (Removed on Restart)**
+  1. Download and unzip `gemini-to-obsidian-firefox.zip` (or use `dist/extension-firefox`).
+  2. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`.
 
 ---
 
@@ -107,8 +117,11 @@ node scripts/deploy-to-vault.mjs "<Path to Your Obsidian Vault>"
   - **Disabled (default)**: Renders full responses inline for effortless continuous reading, highlighting/excerpting, or direct consumption by Obsidian AI agents.
 - **Auto-append link to today's daily note**:
   - Automatically detects your vault's built-in **Daily Notes** or **Periodic Notes** folder, date format, and template—zero manual path configuration required.
-  - Appends a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini Smart Extract**: [[Note Name]]`) to the end of today's daily note (creating the note from your configured template if it does not exist yet).
+  - Inserts a clean single-line entry with a Gemini icon (e.g., `✦ **Gemini Smart Extract**: [[Note Name]]`) into today's daily note (creating the note from your configured template if it does not exist yet).
   - If neither **Daily Notes** nor **Periodic Notes** is enabled in the current vault, the plugin displays a clear reminder and safely skips daily-note writing without creating stray files in your vault root.
+- **Daily note section heading / marker (optional)**:
+  - Leave blank to append at the end of the daily note, or enter a heading/tag from your daily template (e.g. `Gemini Imports`, `## Gemini Imports`, or `#GeminiImports`).
+  - The plugin inserts entries neatly underneath that heading right before the next section or `---` divider (automatically replacing a lone empty `- ` template placeholder, or creating the section if it does not exist yet).
 
 ---
 

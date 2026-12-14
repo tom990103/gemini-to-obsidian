@@ -39,14 +39,16 @@
 
 /* Daily note entry: one size larger than body text, bold prefix + regular-weight title link */
 .markdown-rendered p:has(.gto-gemini-icon),
+.markdown-rendered li:has(.gto-gemini-icon),
 .markdown-source-view.mod-cm6 .cm-line:has(.gto-gemini-icon) {
   font-size: 1.12em;
   font-weight: 400;
   line-height: 1.65;
-  margin: 0.55em 0;
+  margin: 0.5em 0;
 }
 
 .markdown-rendered p:has(.gto-gemini-icon) a.internal-link,
+.markdown-rendered li:has(.gto-gemini-icon) a.internal-link,
 .markdown-source-view.mod-cm6 .cm-line:has(.gto-gemini-icon) .cm-hmd-internal-link {
   font-weight: 400;
 }

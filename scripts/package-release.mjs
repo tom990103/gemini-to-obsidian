@@ -50,9 +50,10 @@ zipFolder(
   path.join(distDir, "extension-chrome-edge"),
   path.join(releaseDir, "gemini-to-obsidian-chrome-edge.zip")
 );
-zipFolder(
-  path.join(distDir, "extension-firefox"),
-  path.join(releaseDir, "gemini-to-obsidian-firefox.zip")
-);
+
+const firefoxZip = path.join(releaseDir, "gemini-to-obsidian-firefox.zip");
+const firefoxXpi = path.join(releaseDir, "gemini-to-obsidian-firefox.xpi");
+zipFolder(path.join(distDir, "extension-firefox"), firefoxZip);
+fs.copyFileSync(firefoxZip, firefoxXpi);
 
 console.log(`\nRelease artifacts ready in: ${releaseDir}`);

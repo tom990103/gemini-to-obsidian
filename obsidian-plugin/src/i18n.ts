@@ -94,6 +94,9 @@ export interface PluginStrings {
   settingDailyName: string;
   settingDailyDescWithPath: (path: string) => string;
   settingDailyDescPlain: string;
+  settingDailyMarkerName: string;
+  settingDailyMarkerDesc: string;
+  settingDailyMarkerPlaceholder: string;
   dailyWarnBanner: string;
   dailyWarnNotice: string;
   // Markdown content labels
@@ -202,6 +205,10 @@ const ZH_STRINGS: PluginStrings = {
     `自动读取 Obsidian 自带「日记」（或 Periodic Notes）配置，在当天日记末尾追加单行直链。当前识别的今日日记：${path}`,
   settingDailyDescPlain:
     "自动读取 Obsidian 自带「日记」（或 Periodic Notes）配置，在当天日记末尾追加单行直链。",
+  settingDailyMarkerName: "日记插入位置标题 / 标记（可选）",
+  settingDailyMarkerDesc:
+    "留空则追加到日记末尾；填入标题或标记（如「Gemini资源导入」、「## Gemini资源导入」或「#Gemini资源导入」），插件会自动定位到该小节下方插入（若当天日记尚无此小节则自动创建）。",
+  settingDailyMarkerPlaceholder: "例如：Gemini资源导入",
   dailyWarnBanner:
     "⚠️ 当前库尚未启用 Obsidian「日记」或「Periodic Notes」插件。请先在「设置 → 核心插件」中开启「日记」并设置存放目录，否则导入时会自动跳过写入日记（不会在根目录乱建文件）。",
   dailyWarnNotice:
@@ -320,6 +327,10 @@ const EN_STRINGS: PluginStrings = {
     `Automatically reads Obsidian's Daily Notes (or Periodic Notes) config and appends a single-line link. Detected today's note: ${path}`,
   settingDailyDescPlain:
     "Automatically reads Obsidian's Daily Notes (or Periodic Notes) config and appends a single-line link.",
+  settingDailyMarkerName: "Daily note section heading / marker (optional)",
+  settingDailyMarkerDesc:
+    'Leave blank to append at the end of the daily note. Enter a heading or tag (e.g. "Gemini Imports", "## Gemini Imports", or "#GeminiImports") to insert neatly underneath that section (auto-created if missing).',
+  settingDailyMarkerPlaceholder: "e.g. Gemini Imports",
   dailyWarnBanner:
     "⚠️ Neither Obsidian's built-in Daily Notes nor Periodic Notes is enabled in this vault. Enable Daily Notes under Settings → Core plugins first, otherwise daily-note appending will be safely skipped.",
   dailyWarnNotice:

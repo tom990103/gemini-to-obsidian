@@ -83,10 +83,20 @@ node scripts/deploy-to-vault.mjs "<你的 Obsidian 库路径>"
 3. 点击 **「加载解压缩的扩展」**，选中刚刚解压得到的文件夹。
 4. 建议将扩展固定到工具栏；点开扩展图标即可在顶部 **「目标 Obsidian 库」** 下拉菜单中选择要写入的库。
 
-### Firefox
-1. 从 [Releases 页面](https://github.com/tom990103/gemini-to-obsidian/releases) 下载 **`gemini-to-obsidian-firefox.zip`** 并解压（源码构建目录为 `dist/extension-firefox`）。
-2. 在 Firefox 地址栏输入 `about:debugging#/runtime/this-firefox` → 点击 **「临时载入附加组件…」**。
-3. 选中解压目录里的 `manifest.json` 即可（Firefox 普通版重启后临时扩展会卸载，日常长期使用推荐 Chrome / Edge）。
+### Firefox（永久安装与临时测试）
+> 说明：Firefox **正式版**由 Mozilla 强制校验扩展数字签名；通过 `about:debugging` 加载的临时扩展在重启浏览器后会自动卸载。如需**永久保留（重启不掉）**，请按下方方案 A 完成免费自用签名：
+
+- **方案 A：正式版 Firefox 永久安装（推荐 · 免费自用签名，1–5 分钟完成）**
+  1. 从 [Releases 页面](https://github.com/tom990103/gemini-to-obsidian/releases) 下载 **`gemini-to-obsidian-firefox.xpi`**。
+  2. 登录 Mozilla 开发者中心：[addons.mozilla.org/developers/addon/submit/distribution](https://addons.mozilla.org/developers/addon/submit/distribution)，选择 **「On your own / 仅自己分发（不公开上架）」**，上传 `gemini-to-obsidian-firefox.xpi`。
+  3. 通常 1–5 分钟自动完成签名，下载签名后的 `.xpi` 文件，直接拖进 Firefox 窗口确认安装即可**永久生效，重启不会丢失**。
+  4. *（开发者命令行方式：也可在 [AMO API Key 页面](https://addons.mozilla.org/developers/addon/api/key/) 获取凭据后，运行 `node scripts/sign-firefox.mjs` 一键自动签名。）*
+- **方案 B：Firefox Developer Edition / ESR 永久安装**
+  1. 在地址栏输入 `about:config`，搜索 `xpinstall.signatures.required` 并双击改为 `false`。
+  2. 打开 `about:addons` → 点击右上角齿轮 → **「从文件安装附加组件…」** → 选择 `gemini-to-obsidian-firefox.xpi` 即可永久生效。
+- **方案 C：临时体验（重启会卸载）**
+  1. 下载并解压 `gemini-to-obsidian-firefox.zip`（或源码目录 `dist/extension-firefox`）。
+  2. 地址栏输入 `about:debugging#/runtime/this-firefox` → **「临时载入附加组件…」** → 选中 `manifest.json`。
 
 ---
 
@@ -106,5 +116,8 @@ node scripts/deploy-to-vault.mjs "<你的 Obsidian 库路径>"
   - **关闭（默认）**：直接展开完整正文，方便连续通读、划词右键摘录或交给 OB 内智能体直接阅读。
 - **导入后自动追加到当天日记**：
   - 开启后无需手动配置路径，插件会自动读取当前库 Obsidian 内置 **「日记」** 或 **Periodic Notes** 插件的存放目录、日期格式与模板。
-  - 每次导入后会在当天日记末尾自动追加一行带 Gemini 图标的直链（如 `✦ **Gemini会话智能提取**：[[笔记名]]`），点击标题直接跳转；若当天日记尚未创建，会优先套用你的日记模板后再追加。
+  - 每次导入后会在当天日记中自动写入一行带 Gemini 图标的直链（如 `✦ **Gemini会话智能提取**：[[笔记名]]`），点击标题直接跳转；若当天日记尚未创建，会优先套用你的日记模板后再写入。
   - 如果当前库尚未启用「日记」或「Periodic Notes」插件，插件会在设置页及导入时给出提示并安全跳过，不会在库根目录乱建文件。
+- **日记插入位置标题 / 标记（可选）**：
+  - 留空时默认追加到日记末尾；如果日记很长，可在日记模板里建好专属小节（例如 `## Gemini资源导入`），并在插件设置中填入 **`Gemini资源导入`**（也支持填 `## Gemini资源导入` 或 `#Gemini资源导入`）。
+  - 插件会自动定位到该标题/标记下方、下一条分隔线 `---` 之前插入（首次写入会自动替换模板里空的 `- ` 占位行；若当天日记尚无此小节，则在文末自动创建该小节后插入）。
