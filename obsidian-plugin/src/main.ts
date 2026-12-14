@@ -60,7 +60,7 @@ export default class GeminiToObsidianPlugin extends Plugin {
               activeFile,
               this.settings
             );
-            await this.app.workspace.getLeaf(false).openFile(summary);
+            await this.app.workspace.getLeaf("tab").openFile(summary);
           })();
         }
         return true;

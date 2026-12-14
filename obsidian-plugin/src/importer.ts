@@ -257,7 +257,7 @@ export class ConversationImporter {
       );
     }
 
-    // Open imported note if configured
+    // Open imported note in a new tab (never overwrite the active note the user is editing)
     const targetToOpen =
       settings.openAfterImport === "summary"
         ? summaryFile || archiveFile
@@ -266,8 +266,20 @@ export class ConversationImporter {
         : null;
 
     if (targetToOpen) {
-      const leaf = this.app.workspace.getLeaf(false);
-      await leaf.openFile(targetToOpen);
+      let existingLeaf = null;
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const viewFile = (leaf.view as { file?: TFile | null })?.file;
+        if (viewFile && viewFile.path === targetToOpen.path) {
+          existingLeaf = leaf;
+        }
+      });
+
+      if (existingLeaf) {
+        this.app.workspace.setActiveLeaf(existingLeaf, { focus: true });
+      } else {
+        const newLeaf = this.app.workspace.getLeaf("tab");
+        await newLeaf.openFile(targetToOpen);
+      }
     }
 
     return {
