@@ -1,5 +1,6 @@
 (function (global) {
-  const ext = globalThis.browser ?? globalThis.chrome;
+  const isFirefoxApi = typeof globalThis.browser !== "undefined";
+  const ext = isFirefoxApi ? globalThis.browser : globalThis.chrome;
   const { SUMMARY_MARKER, getSummaryPromptForTurns } = global.GTO_PROMPT;
   const { domToMarkdown } = global.GTO_DOM_TO_MD;
   const { t } = global.GTO_I18N;
@@ -513,17 +514,17 @@
     throw new Error(t.errSummaryTimeout);
   }
 
-  function sendRuntimeMessage(message) {
+  async function sendRuntimeMessage(message) {
+    if (isFirefoxApi) {
+      return ext.runtime.sendMessage(message);
+    }
     return new Promise((resolve, reject) => {
       try {
-        const res = ext.runtime.sendMessage(message, (response) => {
+        ext.runtime.sendMessage(message, (response) => {
           const err = ext.runtime.lastError;
           if (err) reject(new Error(err.message));
           else resolve(response);
         });
-        if (res && typeof res.then === "function") {
-          res.then(resolve, reject);
-        }
       } catch (e) {
         reject(e);
       }

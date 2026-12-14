@@ -1,4 +1,5 @@
-const ext = globalThis.browser ?? globalThis.chrome;
+const isFirefoxApi = typeof globalThis.browser !== "undefined";
+const ext = isFirefoxApi ? globalThis.browser : globalThis.chrome;
 
 const IS_ZH = (() => {
   try {
@@ -39,32 +40,34 @@ const DEFAULT_STORAGE = {
   authToken: "",
 };
 
-function storageGet(defaults) {
-  return new Promise((resolve) => {
-    try {
-      const res = ext.storage.local.get(defaults, (items) => {
+async function storageGet(defaults) {
+  try {
+    if (isFirefoxApi) {
+      const items = await ext.storage.local.get(defaults);
+      return { ...defaults, ...(items || {}) };
+    }
+    return await new Promise((resolve) => {
+      ext.storage.local.get(defaults, (items) => {
         resolve({ ...defaults, ...(items || {}) });
       });
-      if (res && typeof res.then === "function") {
-        res.then((items) => resolve({ ...defaults, ...(items || {}) }));
-      }
-    } catch {
-      resolve({ ...defaults });
-    }
-  });
+    });
+  } catch {
+    return { ...defaults };
+  }
 }
 
-function storageSet(obj) {
-  return new Promise((resolve) => {
-    try {
-      const res = ext.storage.local.set(obj, () => resolve());
-      if (res && typeof res.then === "function") {
-        res.then(() => resolve());
-      }
-    } catch {
-      resolve();
+async function storageSet(obj) {
+  try {
+    if (isFirefoxApi) {
+      await ext.storage.local.set(obj);
+      return;
     }
-  });
+    await new Promise((resolve) => {
+      ext.storage.local.set(obj, () => resolve());
+    });
+  } catch {
+    // ignore storage errors
+  }
 }
 
 async function probePort(port, timeoutMs = 450) {

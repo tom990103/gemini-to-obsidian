@@ -1,4 +1,5 @@
-const ext = globalThis.browser ?? globalThis.chrome;
+const isFirefoxApi = typeof globalThis.browser !== "undefined";
+const ext = isFirefoxApi ? globalThis.browser : globalThis.chrome;
 const { t, locale } = globalThis.GTO_I18N;
 
 const subtitleText = document.getElementById("subtitleText");
@@ -48,65 +49,48 @@ function applyStaticLabels() {
   btnAddCustomVault.textContent = t.btnAddCustom;
 }
 
-function queryActiveTab() {
+async function queryActiveTab() {
+  if (isFirefoxApi) {
+    const tabs = await ext.tabs.query({ active: true, currentWindow: true });
+    return tabs?.[0] || null;
+  }
   return new Promise((resolve) => {
-    const res = ext.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    ext.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       resolve(tabs?.[0] || null);
     });
-    if (res && typeof res.then === "function") {
-      res.then((tabs) => resolve(tabs?.[0] || null));
+  });
+}
+
+async function sendTabMessage(tabId, message) {
+  if (isFirefoxApi) {
+    return ext.tabs.sendMessage(tabId, message);
+  }
+  return new Promise((resolve, reject) => {
+    try {
+      ext.tabs.sendMessage(tabId, message, (response) => {
+        const err = ext.runtime.lastError;
+        if (err) reject(new Error(err.message));
+        else resolve(response);
+      });
+    } catch (e) {
+      reject(e);
     }
   });
 }
 
-function sendTabMessage(tabId, message) {
+async function sendRuntimeMessage(message) {
+  if (isFirefoxApi) {
+    return ext.runtime.sendMessage(message);
+  }
   return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (fn, val) => {
-      if (settled) return;
-      settled = true;
-      fn(val);
-    };
     try {
-      const res = ext.tabs.sendMessage(tabId, message, (response) => {
+      ext.runtime.sendMessage(message, (response) => {
         const err = ext.runtime.lastError;
-        if (err) finish(reject, new Error(err.message));
-        else finish(resolve, response);
+        if (err) reject(new Error(err.message));
+        else resolve(response);
       });
-      if (res && typeof res.then === "function") {
-        res.then(
-          (val) => finish(resolve, val),
-          (err) => finish(reject, err)
-        );
-      }
     } catch (e) {
-      finish(reject, e);
-    }
-  });
-}
-
-function sendRuntimeMessage(message) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (fn, val) => {
-      if (settled) return;
-      settled = true;
-      fn(val);
-    };
-    try {
-      const res = ext.runtime.sendMessage(message, (response) => {
-        const err = ext.runtime.lastError;
-        if (err) finish(reject, new Error(err.message));
-        else finish(resolve, response);
-      });
-      if (res && typeof res.then === "function") {
-        res.then(
-          (val) => finish(resolve, val),
-          (err) => finish(reject, err)
-        );
-      }
-    } catch (e) {
-      finish(reject, e);
+      reject(e);
     }
   });
 }
