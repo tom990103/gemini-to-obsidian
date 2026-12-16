@@ -54,8 +54,16 @@ fs.mkdirSync(signedOutDir, { recursive: true });
 
 console.log("2/3 Signing unlisted permanent XPI via Mozilla AMO (web-ext)...");
 execSync(
-  `npx --yes web-ext sign --channel=unlisted --source-dir="${firefoxDist}" --artifacts-dir="${signedOutDir}" --api-key="${apiKey}" --api-secret="${apiSecret}"`,
-  { stdio: "inherit", env: process.env }
+  `npx --yes web-ext sign --channel=unlisted --source-dir="${firefoxDist}" --artifacts-dir="${signedOutDir}"`,
+  {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      WEB_EXT_API_KEY: apiKey,
+      WEB_EXT_API_SECRET: apiSecret,
+      NODE_USE_ENV_PROXY: "1",
+    },
+  }
 );
 
 const xpiFiles = fs
