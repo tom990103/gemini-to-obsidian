@@ -336,24 +336,8 @@
     await sleep(150);
   }
 
-  function extractTitle(turns) {
-    const selectors = [
-      "a.selected .conversation-title",
-      ".conversation.selected .conversation-title",
-      "[aria-current='page'] .conversation-title",
-      "header .conversation-title",
-      "[data-test-id='conversation-title']",
-      "h1.conversation-title",
-    ];
-
-    for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      const text = (el?.textContent || "").trim();
-      if (text && !/^gemini$/i.test(text) && text !== "Google Gemini") {
-        return text;
-      }
-    }
-
+  function extractTitle(turns, geminiId) {
+    // Priority 1: document.title (always accurate in redesigned React Gemini, e.g. "Topic - Google Gemini")
     const docTitle = (document.title || "")
       .replace(/\s*[-–—|]\s*(Google\s+)?Gemini$/i, "")
       .replace(/^(Google\s+)?Gemini\s*[-–—|]\s*/i, "")
@@ -361,6 +345,38 @@
 
     if (docTitle && !/^(Google\s+)?Gemini$/i.test(docTitle)) {
       return docTitle;
+    }
+
+    // Priority 2: Sidebar link matching the exact active conversation ID
+    if (geminiId && !geminiId.startsWith("local-")) {
+      const activeLink = document.querySelector(`a[href*="${geminiId}"]`);
+      if (activeLink) {
+        const titleNode =
+          activeLink.querySelector("[data-test-id='conversation-title'], .conversation-title") ||
+          activeLink;
+        const text = (titleNode.textContent || "").trim();
+        if (text && !/^(Google\s+)?Gemini$/i.test(text)) {
+          return text;
+        }
+      }
+    }
+
+    // Priority 3: Explicitly selected/active conversation title elements (never match unselected sidebar items)
+    const selectors = [
+      "a.selected .conversation-title",
+      ".conversation.selected .conversation-title",
+      "[aria-current='page'] [data-test-id='conversation-title']",
+      "[aria-current='page'] .conversation-title",
+      "header .conversation-title",
+      "h1.conversation-title",
+    ];
+
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      const text = (el?.textContent || "").trim();
+      if (text && !/^(Google\s+)?Gemini$/i.test(text)) {
+        return text;
+      }
     }
 
     const firstUser = (turns[0]?.user || "").replace(/\s+/g, " ").trim();
@@ -404,8 +420,13 @@
       archiveTurns = rawTurns.slice(0, -1);
     }
 
-    const title = (customTitle || "").trim() || extractTitle(archiveTurns);
     const sourceUrl = window.location.href;
+    const provisionalId = extractGeminiId(
+      sourceUrl,
+      archiveTurns[0]?.user || ""
+    );
+    const title =
+      (customTitle || "").trim() || extractTitle(archiveTurns, provisionalId);
     const geminiId = extractGeminiId(
       sourceUrl,
       `${title}:${archiveTurns[0]?.user || ""}`
