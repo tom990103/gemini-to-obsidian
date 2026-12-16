@@ -27,6 +27,33 @@
     return `local-${simpleHash(fallbackSeed || url || String(Date.now()))}`;
   }
 
+  const TURN_QUERY_SELECTOR =
+    "section[data-test-id='user-query'], user-query";
+  const TURN_ANY_SELECTOR =
+    "section[data-test-id='user-query'], section[data-test-id='model-response'], user-query, model-response";
+
+  function isElementHidden(el) {
+    if (!el || el.nodeType !== 1) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return true;
+      if (
+        (style.position === "absolute" || style.position === "fixed") &&
+        parseFloat(style.width) <= 2 &&
+        parseFloat(style.height) <= 2 &&
+        style.overflow === "hidden"
+      ) {
+        return true;
+      }
+      if (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
   function cleanUserText(el) {
     if (!el) return "";
     const textRoot =
@@ -43,11 +70,27 @@
         .trim();
     }
 
+    // Collect hidden nodes in live DOM before cloning (getComputedStyle requires live DOM)
+    const hiddenSet = new Set();
+    const liveEls = Array.from(textRoot.querySelectorAll("*"));
+    liveEls.forEach((node, idx) => {
+      if (isElementHidden(node)) hiddenSet.add(idx);
+    });
+
     const clone = textRoot.cloneNode(true);
+    const cloneEls = Array.from(clone.querySelectorAll("*"));
+    cloneEls.forEach((node, idx) => {
+      if (hiddenSet.has(idx)) node.remove();
+    });
     clone
-      .querySelectorAll("button, mat-icon, .cdk-visually-hidden, .sr-only")
+      .querySelectorAll(
+        "button, mat-icon, [aria-hidden='true'], .cdk-visually-hidden, .sr-only"
+      )
       .forEach((n) => n.remove());
-    return (clone.innerText || clone.textContent || "").trim();
+
+    return (clone.innerText || clone.textContent || "")
+      .replace(/^(?:你说|You said)\s*\n+/i, "")
+      .trim();
   }
 
   function cleanAssistantMarkdown(el) {
@@ -60,12 +103,14 @@
       el;
 
     const md = domToMarkdown(contentRoot);
-    if (md) return md;
+    if (md) {
+      return md.replace(/^(?:Gemini\s*说|Gemini said)\s*\n+/i, "").trim();
+    }
 
     const clone = contentRoot.cloneNode(true);
     clone
       .querySelectorAll(
-        "button, mat-icon, model-thoughts, .thoughts-container, .response-footer, message-actions"
+        "button, mat-icon, [aria-hidden='true'], model-thoughts, .thoughts-container, .response-footer, message-actions"
       )
       .forEach((n) => n.remove());
     return (clone.innerText || clone.textContent || "").trim();
@@ -74,6 +119,39 @@
   function extractRawTurns() {
     const turns = [];
 
+    // Strategy 1: New React Gemini (section[data-test-id="user-query" / "model-response"])
+    const reactNodes = Array.from(
+      document.querySelectorAll(
+        "section[data-test-id='user-query'], section[data-test-id='model-response']"
+      )
+    );
+    if (reactNodes.length > 0) {
+      let current = null;
+      for (const node of reactNodes) {
+        const tid = node.getAttribute("data-test-id");
+        if (tid === "user-query") {
+          if (current && (current.user || current.assistant)) turns.push(current);
+          current = { user: cleanUserText(node), assistant: "" };
+        } else if (tid === "model-response") {
+          const md = cleanAssistantMarkdown(node);
+          if (!current) {
+            current = { user: "", assistant: md };
+          } else if (!current.assistant) {
+            current.assistant = md;
+          } else {
+            current.assistant = `${current.assistant}\n\n${md}`;
+          }
+          turns.push(current);
+          current = null;
+        }
+      }
+      if (current && (current.user || current.assistant)) {
+        turns.push(current);
+      }
+      if (turns.length > 0) return turns;
+    }
+
+    // Strategy 2: Legacy Angular Gemini (.conversation-container)
     const containers = Array.from(
       document.querySelectorAll(".conversation-container")
     ).filter(
@@ -93,6 +171,7 @@
       if (turns.length > 0) return turns;
     }
 
+    // Strategy 3: Legacy Angular user-query / model-response elements
     const nodes = Array.from(
       document.querySelectorAll("user-query, model-response")
     );
@@ -143,6 +222,7 @@
    */
   function findChatScroller() {
     const directSelectors = [
+      "[data-chat-scrollport]",
       "infinite-scroller.chat-history",
       "[data-test-id='chat-history-container']",
       "infinite-scroller[class*='chat']",
@@ -158,9 +238,8 @@
 
     // Walk up from first conversation turn to find scrollable ancestor
     const anchor =
-      document.querySelector(".conversation-container") ||
-      document.querySelector("user-query") ||
-      document.querySelector("model-response");
+      document.querySelector(TURN_ANY_SELECTOR) ||
+      document.querySelector(".conversation-container");
 
     let cur = anchor?.parentElement || null;
     while (cur && cur !== document.body && cur !== document.documentElement) {
@@ -204,12 +283,12 @@
 
     for (let attempt = 0; attempt < 25; attempt++) {
       const prevCount = document.querySelectorAll(
-        ".conversation-container, user-query"
+        `.conversation-container, ${TURN_QUERY_SELECTOR}`
       ).length;
-      const firstQueryEl = document.querySelector("user-query");
+      const firstQueryEl = document.querySelector(TURN_QUERY_SELECTOR);
       const prevFirstText = (firstQueryEl?.textContent || "").slice(0, 80);
 
-      // Scroll to very top & nudge scroll event so Angular infinite-scroller fires
+      // Scroll to very top & nudge scroll event so lazy-scroller fires
       scroller.scrollTop = 0;
       scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
       if (firstQueryEl) {
@@ -231,14 +310,14 @@
       }
 
       const nextCount = document.querySelectorAll(
-        ".conversation-container, user-query"
+        `.conversation-container, ${TURN_QUERY_SELECTOR}`
       ).length;
       const nextFirstText = (
-        document.querySelector("user-query")?.textContent || ""
+        document.querySelector(TURN_QUERY_SELECTOR)?.textContent || ""
       ).slice(0, 80);
 
       if (onProgress) {
-        const estRounds = document.querySelectorAll("user-query").length;
+        const estRounds = document.querySelectorAll(TURN_QUERY_SELECTOR).length;
         onProgress(estRounds);
       }
 
@@ -351,6 +430,8 @@
 
   function findInputEditor() {
     const selectors = [
+      "[data-test-id='prompt-input'][contenteditable='true']",
+      "[data-lexical-editor='true'][contenteditable='true']",
       "rich-textarea .ql-editor[contenteditable='true']",
       ".ql-editor[contenteditable='true']",
       "div[contenteditable='true'][role='textbox']",
@@ -366,19 +447,29 @@
 
   function findSendButton() {
     const selectors = [
-      "button.send-button",
-      "button[aria-label*='Send']",
+      "button[data-test-id*='send']",
       "button[aria-label*='发送']",
-      "button[data-test-id='send-button']",
+      "button[aria-label*='Send']",
+      "button[aria-label*='Submit']",
+      "button[aria-label*='提交']",
+      "button.send-button",
       ".send-button-container button",
     ];
     for (const sel of selectors) {
       const btn = document.querySelector(sel);
       if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") {
-        // Make sure it's not a Stop button
         const label = (btn.getAttribute("aria-label") || "").toLowerCase();
-        if (label.includes("stop") || label.includes("停止")) continue;
-        return btn;
+        if (
+          label.includes("stop") ||
+          label.includes("停止") ||
+          label.includes("语音") ||
+          label.includes("mic") ||
+          label.includes("voice")
+        ) {
+          continue;
+        }
+        const rect = btn.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return btn;
       }
     }
     return null;
@@ -388,6 +479,7 @@
     const stopSelectors = [
       "button[aria-label*='Stop']",
       "button[aria-label*='停止']",
+      "button[data-test-id*='stop']",
       "button.stop",
       ".stop-icon",
       "mat-icon[fonticon='stop']",
@@ -401,6 +493,10 @@
         if (rect.width > 0 && rect.height > 0) return true;
       }
     }
+    const busyEl = document.querySelector(
+      "section[data-test-id='model-response'][aria-busy='true']"
+    );
+    if (busyEl) return true;
     return false;
   }
 
@@ -411,26 +507,50 @@
     }
 
     editor.focus();
+    const isLexical = editor.getAttribute("data-lexical-editor") === "true";
 
     if (editor.tagName === "TEXTAREA") {
       editor.value = promptText;
       editor.dispatchEvent(new Event("input", { bubbles: true }));
       editor.dispatchEvent(new Event("change", { bubbles: true }));
     } else {
+      // Select existing text if any
       const selection = window.getSelection();
       const range = document.createRange();
       range.selectNodeContents(editor);
       selection.removeAllRanges();
       selection.addRange(range);
 
-      let inserted = false;
-      try {
-        inserted = document.execCommand("insertText", false, promptText);
-      } catch {
-        inserted = false;
+      // Method 1 (best for Lexical): synthetic ClipboardEvent('paste') with DataTransfer
+      if (isLexical) {
+        try {
+          const dt = new DataTransfer();
+          dt.setData("text/plain", promptText);
+          const pasteEvt = new ClipboardEvent("paste", {
+            clipboardData: dt,
+            bubbles: true,
+            cancelable: true,
+          });
+          editor.dispatchEvent(pasteEvt);
+          await sleep(120);
+        } catch {
+          // fall through to execCommand
+        }
       }
 
-      if (!inserted || !(editor.textContent || "").includes(SUMMARY_MARKER)) {
+      // Method 2: execCommand('insertText') (works on both Quill and Lexical in Chrome & Firefox)
+      if (!(editor.textContent || "").includes(SUMMARY_MARKER)) {
+        editor.focus();
+        try {
+          document.execCommand("insertText", false, promptText);
+          await sleep(120);
+        } catch {
+          // ignore
+        }
+      }
+
+      // Method 3 (legacy non-Lexical fallback): manual DOM paragraphs + InputEvent
+      if (!isLexical && !(editor.textContent || "").includes(SUMMARY_MARKER)) {
         editor.innerHTML = "";
         for (const line of promptText.split("\n")) {
           const p = document.createElement("p");
@@ -447,8 +567,8 @@
       }
     }
 
-    // Wait briefly for Angular to enable the send button, then click it
-    for (let i = 0; i < 10; i++) {
+    // Wait briefly for React/Angular to enable the Send button, then click it
+    for (let i = 0; i < 12; i++) {
       await sleep(150);
       const sendBtn = findSendButton();
       if (sendBtn) {
@@ -457,13 +577,16 @@
       }
     }
 
-    // Fallback: dispatch Enter key
+    // Fallback: dispatch Enter key directly to the focused editor
+    editor.focus();
     editor.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Enter",
         code: "Enter",
         keyCode: 13,
+        which: 13,
         bubbles: true,
+        cancelable: true,
       })
     );
     return true;

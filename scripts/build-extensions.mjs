@@ -132,7 +132,7 @@ const baseManifest = {
   manifest_version: 3,
   default_locale: "en",
   name: "__MSG_extName__",
-  version: "1.0.1",
+  version: "1.0.2",
   description: "__MSG_extDesc__",
   permissions: ["activeTab", "storage"],
   host_permissions: [

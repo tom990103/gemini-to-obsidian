@@ -27,6 +27,37 @@
     ".sr-only",
   ].join(",");
 
+  function isVisuallyHidden(el) {
+    if (!el || el.nodeType !== 1) return false;
+    try {
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return true;
+      if (
+        (style.position === "absolute" || style.position === "fixed") &&
+        parseFloat(style.width) <= 2 &&
+        parseFloat(style.height) <= 2 &&
+        style.overflow === "hidden"
+      ) {
+        return true;
+      }
+      if (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
+
+  const ACCESSIBILITY_HEADINGS = new Set([
+    "你说",
+    "gemini 说",
+    "you said",
+    "gemini said",
+    "与 gemini 对话",
+    "conversation with gemini",
+  ]);
+
   function isIgnoredElement(el) {
     if (!el || el.nodeType !== 1) return false;
     if (IGNORED_TAGS.has(el.tagName)) return true;
@@ -37,10 +68,21 @@
     }
     const ariaHidden = el.getAttribute("aria-hidden");
     if (ariaHidden === "true" && !el.classList.contains("katex-html")) {
-      // Keep katex parent handling, skip purely decorative icons
-      if (el.tagName === "SPAN" && !el.querySelector("annotation")) {
+      if (
+        (el.tagName === "SPAN" || el.tagName === "I" || el.tagName === "DIV") &&
+        !el.querySelector("annotation")
+      ) {
         return true;
       }
+    }
+    if (/^H[1-6]$/.test(el.tagName)) {
+      const headingText = (el.textContent || "").trim().toLowerCase();
+      if (ACCESSIBILITY_HEADINGS.has(headingText) && isVisuallyHidden(el)) {
+        return true;
+      }
+    }
+    if (isVisuallyHidden(el) && !el.querySelector("annotation")) {
+      return true;
     }
     return false;
   }
@@ -80,6 +122,18 @@
       const cls = codeEl.className || "";
       const m = cls.match(/language-([a-zA-Z0-9_+#.-]+)/);
       if (m) lang = m[1].toLowerCase();
+    }
+    if (!lang && node.tagName === "PRE") {
+      // New React Gemini places language label in a header sibling right before <pre>
+      const prev = node.previousElementSibling;
+      if (prev && prev.querySelector("button[aria-label*='复制'], button[aria-label*='Copy']")) {
+        const clone = prev.cloneNode(true);
+        clone.querySelectorAll("button, [aria-hidden='true']").forEach((n) => n.remove());
+        const maybeLang = (clone.textContent || "").trim().toLowerCase();
+        if (maybeLang && maybeLang.length < 32) {
+          lang = maybeLang.replace(/\s+/g, "-");
+        }
+      }
     }
 
     const rawCode = (codeEl ? codeEl.textContent : node.textContent) || "";
