@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 import { fileURLToPath } from "url";
@@ -6,36 +7,69 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const firefoxDist = path.join(rootDir, "dist", "extension-firefox");
 const signedOutDir = path.join(rootDir, "release", "firefox-signed");
+const envLocalPath = path.join(rootDir, ".env.local");
 
-const apiKey = process.env.AMO_JWT_ISSUER;
-const apiSecret = process.env.AMO_JWT_SECRET;
+// Load optional .env.local (gitignored)
+if (fs.existsSync(envLocalPath)) {
+  const raw = fs.readFileSync(envLocalPath, "utf-8");
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed
+      .slice(eq + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
+    if (key && val && !process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
 
-if (!apiKey || !apiSecret) {
+const apiKey = (process.env.AMO_JWT_ISSUER || "").trim();
+const apiSecret = (process.env.AMO_JWT_SECRET || "").trim();
+
+if (!apiKey || !apiSecret || apiKey.startsWith("填这里") || apiSecret.startsWith("填这里")) {
   console.log(
     [
-      "请先设置 Mozilla AMO 开发者 API 凭据（免费获取：https://addons.mozilla.org/developers/addon/api/key/）：",
+      "请先将 Mozilla AMO API 凭据填入项目根目录的 .env.local（已加入 .gitignore，绝不会上传 GitHub）：",
+      "获取地址：https://addons.mozilla.org/developers/addon/api/key/",
       "",
-      '  $env:AMO_JWT_ISSUER="user:xxxxxxx:xxx"',
-      '  $env:AMO_JWT_SECRET="xxxxxxxxxxxxxxxx"',
-      "  node scripts/sign-firefox.mjs",
-      "",
-      "或者直接手动上传 release/gemini-to-obsidian-firefox.xpi 到：",
-      "  https://addons.mozilla.org/developers/addon/submit/distribution",
-      "选择「On your own（自用分发）」即可 1-5 分钟拿到官方签名的永久 .xpi 文件。",
+      "  AMO_JWT_ISSUER=user:xxxxxxx:xxx",
+      "  AMO_JWT_SECRET=xxxxxxxxxxxxxxxx",
     ].join("\n")
   );
   process.exit(1);
 }
 
-console.log("Building Firefox extension...");
+console.log("1/3 Building Firefox extension...");
 execSync(`node "${path.join(__dirname, "build-extensions.mjs")}"`, {
   stdio: "inherit",
 });
 
-console.log("Signing unlisted permanent XPI via Mozilla AMO (web-ext)...");
+fs.rmSync(signedOutDir, { recursive: true, force: true });
+fs.mkdirSync(signedOutDir, { recursive: true });
+
+console.log("2/3 Signing unlisted permanent XPI via Mozilla AMO (web-ext)...");
 execSync(
   `npx --yes web-ext sign --channel=unlisted --source-dir="${firefoxDist}" --artifacts-dir="${signedOutDir}" --api-key="${apiKey}" --api-secret="${apiSecret}"`,
-  { stdio: "inherit" }
+  { stdio: "inherit", env: process.env }
 );
 
-console.log(`\nSigned permanent Firefox XPI saved in: ${signedOutDir}`);
+const xpiFiles = fs
+  .readdirSync(signedOutDir)
+  .filter((f) => f.toLowerCase().endsWith(".xpi"));
+
+if (xpiFiles.length === 0) {
+  console.error("未在输出目录找到已签名的 .xpi 文件。");
+  process.exit(1);
+}
+
+const signedXpi = path.join(signedOutDir, xpiFiles[0]);
+const releaseXpi = path.join(rootDir, "release", "gemini-to-obsidian-firefox.xpi");
+fs.mkdirSync(path.dirname(releaseXpi), { recursive: true });
+fs.copyFileSync(signedXpi, releaseXpi);
+
+console.log(`3/3 Done! Official Mozilla-signed XPI saved to:\n  ${releaseXpi}`);
