@@ -8,6 +8,7 @@ import {
   updateFrontmatterFields,
 } from "./markdown";
 import { getStrings } from "./i18n";
+import { allocateUniquePath, ensureFolder } from "./vault-utils";
 
 /**
  * Find the nearest `## Round N` heading at or above the given line.
@@ -52,25 +53,20 @@ export async function ensureSummaryNoteForArchive(
 
   // Create a new skeleton summary note linked to this archive
   const summaryFolder = normalizePath(settings.summaryFolder || "Gemini/笔记");
-  const parts = summaryFolder.split("/");
-  let current = "";
-  for (const part of parts) {
-    current = current ? `${current}/${part}` : part;
-    if (!app.vault.getAbstractFileByPath(current)) {
-      await app.vault.createFolder(current);
-    }
-  }
+  await ensureFolder(app, summaryFolder);
 
   const title =
     (typeof fm?.title === "string" && fm.title.trim()) ||
     archiveFile.basename
       .replace(/^\d{4}-\d{2}-\d{2}-/, "")
       .replace(/-(?:原始对话|Archive)$/, "");
-  const safeTitle = sanitizeFilename(title);
-  let targetPath = normalizePath(`${summaryFolder}/${safeTitle}.md`);
-  if (app.vault.getAbstractFileByPath(targetPath)) {
-    targetPath = normalizePath(`${summaryFolder}/${safeTitle}-Summary.md`);
-  }
+  const safeTitle = sanitizeFilename(title, 80, settings.language);
+  const targetPath = await allocateUniquePath(
+    app,
+    summaryFolder,
+    safeTitle,
+    "Summary"
+  );
 
   const content = renderSummaryDocument({
     title,
@@ -122,7 +118,8 @@ export async function excerptSelectionToSummary(
     : `[[${file.basename}]]`;
 
   const block = `\n> [!quote] ${s.excerptCalloutPrefix} ${link}\n${quoteForCallout(
-    selection
+    selection,
+    settings.language
   )}\n`;
   const existing = await app.vault.read(summaryFile);
 

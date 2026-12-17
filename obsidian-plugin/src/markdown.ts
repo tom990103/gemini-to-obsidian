@@ -2,23 +2,12 @@ import { ConversationRound, LanguageMode } from "./types";
 import { getStrings } from "./i18n";
 
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|\r\n]+/g;
-const CN_MONTHS = [
-  "一",
-  "二",
-  "三",
-  "四",
-  "五",
-  "六",
-  "七",
-  "八",
-  "九",
-  "十",
-  "十一",
-  "十二",
-];
-const CN_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
-export function sanitizeFilename(raw: string, maxLength = 80): string {
+export function sanitizeFilename(
+  raw: string,
+  maxLength = 80,
+  language: LanguageMode = "auto"
+): string {
   const cleaned = (raw || "")
     .replace(INVALID_FILENAME_CHARS, " ")
     .replace(/\s+/g, " ")
@@ -26,7 +15,7 @@ export function sanitizeFilename(raw: string, maxLength = 80): string {
     .trim();
 
   if (!cleaned) {
-    return "未命名Gemini对话";
+    return getStrings(language).untitledChat;
   }
 
   return cleaned.length > maxLength
@@ -48,36 +37,15 @@ export function formatLocalDateTime(date = new Date()): string {
   return `${formatLocalDate(date)} ${hh}:${mm}:${ss}`;
 }
 
-export function renderDailyNotePath(
-  template: string,
-  date = new Date()
-): string {
-  const yyyy = String(date.getFullYear());
-  const mm = String(date.getMonth() + 1).padStart(2, "0");
-  const dd = String(date.getDate()).padStart(2, "0");
-  const mCn = CN_MONTHS[date.getMonth()] || "";
-  const weekdayCn = CN_WEEKDAYS[date.getDay()] || "";
-
-  return template
-    .replace(/\{\{YYYY\}\}/g, yyyy)
-    .replace(/\{\{MM\}\}/g, mm)
-    .replace(/\{\{DD\}\}/g, dd)
-    .replace(/\{\{M_CN\}\}/g, mCn)
-    .replace(/\{\{WEEKDAY_CN\}\}/g, weekdayCn)
-    .replace(/\\/g, "/");
-}
-
 export function escapeYamlString(value: string): string {
   const safe = (value || "").replace(/\r?\n/g, " ").trim();
   return JSON.stringify(safe);
 }
 
-/**
- * Shift markdown headings inside assistant answers down by 2 levels
- * so they never break the top-level `## Round N` outline structure,
- * while ignoring headings inside fenced code blocks.
- */
-export function shiftMarkdownHeadings(markdown: string, shift = 2): string {
+function mapOutsideCodeFences(
+  markdown: string,
+  transformLine: (line: string) => string
+): string {
   const lines = (markdown || "").replace(/\r\n/g, "\n").split("\n");
   let inFence = false;
   let fenceChar = "";
@@ -97,18 +65,31 @@ export function shiftMarkdownHeadings(markdown: string, shift = 2): string {
         return line;
       }
       if (inFence) return line;
-
-      const headingMatch = line.match(/^(#{1,6})(\s+.*)$/);
-      if (!headingMatch) return line;
-      const newLevel = Math.min(6, headingMatch[1].length + shift);
-      return `${"#".repeat(newLevel)}${headingMatch[2]}`;
+      return transformLine(line);
     })
     .join("\n");
 }
 
-export function quoteForCallout(text: string): string {
+/**
+ * Shift markdown headings inside assistant answers down by 2 levels
+ * so they never break the top-level `## Round N` outline structure,
+ * while ignoring headings inside fenced code blocks.
+ */
+export function shiftMarkdownHeadings(markdown: string, shift = 2): string {
+  return mapOutsideCodeFences(markdown, (line) => {
+    const headingMatch = line.match(/^(#{1,6})(\s+.*)$/);
+    if (!headingMatch) return line;
+    const newLevel = Math.min(6, headingMatch[1].length + shift);
+    return `${"#".repeat(newLevel)}${headingMatch[2]}`;
+  });
+}
+
+export function quoteForCallout(
+  text: string,
+  language: LanguageMode = "auto"
+): string {
   const normalized = (text || "").replace(/\r\n/g, "\n").trim();
-  if (!normalized) return "> （空）";
+  if (!normalized) return getStrings(language).emptyBlock;
   return normalized
     .split("\n")
     .map((line) => (line.length > 0 ? `> ${line}` : ">"))
@@ -122,13 +103,15 @@ export function renderRoundSection(
 ): string {
   const s = getStrings(language);
   const userBlock = `> [!question] ${s.questionLabel}\n${quoteForCallout(
-    round.user
+    round.user,
+    language
   )}`;
   const assistantBody = shiftMarkdownHeadings(round.assistant.trim(), 2);
 
   if (collapseAssistantCallout) {
     const assistantBlock = `> [!note]- ${s.assistantLabel}\n${quoteForCallout(
-      assistantBody
+      assistantBody,
+      language
     )}`;
     return `## Round ${round.index}\n\n${userBlock}\n\n${assistantBlock}\n`;
   }
@@ -216,72 +199,52 @@ export function linkRoundReferences(
     return `[[${archiveBasename}#Round ${safeN}|Round ${safeN}]]`;
   };
 
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
-  let inFence = false;
-  let fenceChar = "";
+  return mapOutsideCodeFences(markdown, (line) => {
+    // Replace bracketed Round references (with optional accidental inline code backticks)
+    let updated = line.replace(
+      /`?(?<!\[)\[(?!\[)((?:Round\s*\d+(?:\s*[-–~]\s*(?:Round\s*)?\d+)?(?:\s*[,，、;；]\s*(?:Round\s*)?\d+(?:\s*[-–~]\s*(?:Round\s*)?\d+)?)*))\](?!\])`?/gi,
+      (_full, inner: string) => {
+        const parts = inner.split(/[,，、;；]/).map((p) => p.trim());
+        const rendered: string[] = [];
 
-  return lines
-    .map((line) => {
-      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-      if (fenceMatch) {
-        const ch = fenceMatch[1][0];
-        if (!inFence) {
-          inFence = true;
-          fenceChar = ch;
-        } else if (ch === fenceChar) {
-          inFence = false;
-          fenceChar = "";
-        }
-        return line;
-      }
-      if (inFence) return line;
-
-      // Replace bracketed Round references (with optional accidental inline code backticks)
-      let updated = line.replace(
-        /`?(?<!\[)\[(?!\[)((?:Round\s*\d+(?:\s*[-–~]\s*(?:Round\s*)?\d+)?(?:\s*[,，、;；]\s*(?:Round\s*)?\d+(?:\s*[-–~]\s*(?:Round\s*)?\d+)?)*))\](?!\])`?/gi,
-        (_full, inner: string) => {
-          const parts = inner.split(/[,，、;；]/).map((p) => p.trim());
-          const rendered: string[] = [];
-
-          for (const part of parts) {
-            const rangeMatch = part.match(
-              /^(?:Round\s*)?(\d+)\s*[-–~]\s*(?:Round\s*)?(\d+)$/i
-            );
-            if (rangeMatch) {
-              const start = Number(rangeMatch[1]);
-              const end = Number(rangeMatch[2]);
-              const token = `${makeLink(start)}–${makeLink(end)}`;
-              if (!rendered.includes(token)) rendered.push(token);
-              continue;
-            }
-            const singleMatch = part.match(/^(?:Round\s*)?(\d+)$/i);
-            if (singleMatch) {
-              const token = makeLink(Number(singleMatch[1]));
-              if (!rendered.includes(token)) rendered.push(token);
-            } else if (part) {
-              rendered.push(part);
-            }
-          }
-          return rendered.join("、");
-        }
-      );
-
-      // Also support Chinese style [第3轮] or `[第2、4轮]`
-      updated = updated.replace(
-        /`?(?<!\[)\[第\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*轮\](?!\])`?/g,
-        (_full, nums: string) => {
-          const rendered: string[] = [];
-          for (const n of nums.split(/[,，、]/)) {
-            const token = makeLink(Number(n.trim()));
+        for (const part of parts) {
+          const rangeMatch = part.match(
+            /^(?:Round\s*)?(\d+)\s*[-–~]\s*(?:Round\s*)?(\d+)$/i
+          );
+          if (rangeMatch) {
+            const start = Number(rangeMatch[1]);
+            const end = Number(rangeMatch[2]);
+            const token = `${makeLink(start)}–${makeLink(end)}`;
             if (!rendered.includes(token)) rendered.push(token);
+            continue;
           }
-          return rendered.join("、");
+          const singleMatch = part.match(/^(?:Round\s*)?(\d+)$/i);
+          if (singleMatch) {
+            const token = makeLink(Number(singleMatch[1]));
+            if (!rendered.includes(token)) rendered.push(token);
+          } else if (part) {
+            rendered.push(part);
+          }
         }
-      );
+        return rendered.join("、");
+      }
+    );
 
-      return updated;
-    })
-    .join("\n");
+    // Also support Chinese style [第3轮] or `[第2、4轮]`
+    updated = updated.replace(
+      /`?(?<!\[)\[第\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*轮\](?!\])`?/g,
+      (_full, nums: string) => {
+        const rendered: string[] = [];
+        for (const n of nums.split(/[,，、]/)) {
+          const token = makeLink(Number(n.trim()));
+          if (!rendered.includes(token)) rendered.push(token);
+        }
+        return rendered.join("、");
+      }
+    );
+
+    return updated;
+  });
 }
 
 export function cleanSummaryBody(rawSummary: string): string {

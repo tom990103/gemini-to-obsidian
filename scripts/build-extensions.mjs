@@ -2,23 +2,17 @@ import fs from "fs";
 import path from "path";
 import zlib from "zlib";
 import { fileURLToPath } from "url";
+import { crc32 } from "./crc32.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const srcDir = path.join(rootDir, "browser-extension", "src");
 const distDir = path.join(rootDir, "dist");
+const pluginManifest = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "obsidian-plugin", "manifest.json"), "utf-8")
+);
 
 // Minimal pure-Node PNG generator for crisp rounded-square purple-blue gradient icons
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) {
-      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-    }
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function pngChunk(type, data) {
   const len = Buffer.alloc(4);
@@ -132,7 +126,7 @@ const baseManifest = {
   manifest_version: 3,
   default_locale: "en",
   name: "__MSG_extName__",
-  version: "1.0.2",
+  version: pluginManifest.version,
   description: "__MSG_extDesc__",
   permissions: ["activeTab", "storage"],
   host_permissions: [
@@ -157,6 +151,7 @@ const baseManifest = {
     {
       matches: ["https://gemini.google.com/*"],
       js: [
+        "shared/runtime.js",
         "shared/i18n.js",
         "shared/prompt.js",
         "content/dom-to-markdown.js",

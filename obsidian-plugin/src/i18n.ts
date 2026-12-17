@@ -123,6 +123,13 @@ export interface PluginStrings {
   excerptCalloutPrefix: string;
   excerptFallbackSource: string;
   dailyEntryLabel: string;
+  // Server & import errors
+  errEmptyPayload: string;
+  errPortsInUse: (port: number) => string;
+  errBodyTooLarge: string;
+  errInvalidJson: string;
+  errAuthFailed: string;
+  errRouteNotFound: (method: string, urlPath: string) => string;
   agentPrompt: (
     archiveName: string,
     archivePath: string,
@@ -237,6 +244,13 @@ const ZH_STRINGS: PluginStrings = {
   excerptCalloutPrefix: "摘录自",
   excerptFallbackSource: "原稿",
   dailyEntryLabel: "Gemini会话智能提取",
+  errEmptyPayload: "对话内容为空，未检测到有效回合。",
+  errPortsInUse: (port) => `端口 ${port} 及后续端口均被占用`,
+  errBodyTooLarge: "请求体过大（超过 25MB）。",
+  errInvalidJson: "无效的 JSON 请求体。",
+  errAuthFailed:
+    "鉴权失败：请检查浏览器扩展与 OB 插件中设置的访问令牌是否一致。",
+  errRouteNotFound: (method, urlPath) => `未找到接口: ${method} ${urlPath}`,
   agentPrompt: (archiveName, archivePath, summaryName, summaryPath) =>
     [
       `请阅读原始对话文档 [[${archiveName}]]（路径：${archivePath}），帮我提炼整理并更新到要点笔记 [[${summaryName}]]（路径：${summaryPath}）。`,
@@ -360,6 +374,14 @@ const EN_STRINGS: PluginStrings = {
   excerptCalloutPrefix: "Excerpt from",
   excerptFallbackSource: "Archive",
   dailyEntryLabel: "Gemini Smart Extract",
+  errEmptyPayload: "Empty conversation payload: no valid rounds detected.",
+  errPortsInUse: (port) => `Port ${port} and fallback ports are all in use`,
+  errBodyTooLarge: "Request body too large (exceeds 25MB).",
+  errInvalidJson: "Invalid JSON request body.",
+  errAuthFailed:
+    "Authentication failed: ensure the auth token matches between the browser extension and Obsidian plugin.",
+  errRouteNotFound: (method, urlPath) =>
+    `Endpoint not found: ${method} ${urlPath}`,
   agentPrompt: (archiveName, archivePath, summaryName, summaryPath) =>
     [
       `Please read the raw conversation archive [[${archiveName}]] (path: ${archivePath}), extract key takeaways, and update the summary note [[${summaryName}]] (path: ${summaryPath}).`,

@@ -84,16 +84,6 @@ test("renderSummaryDocument strips marker, converts links, and preserves manual 
   assert.match(next, /保留这条人工批注/);
 });
 
-test("renderDailyNotePath formats Chinese month and weekday", async () => {
-  const { renderDailyNotePath } = await loadTsModule("src/markdown.ts");
-  const d = new Date(2026, 11, 10, 10, 0, 0); // 2026-12-10 (Thursday)
-  const pathStr = renderDailyNotePath(
-    "Timestamps/{{YYYY}}/{{MM}}-{{M_CN}}月/{{YYYY}}-{{MM}}-{{DD}}-星期{{WEEKDAY_CN}}.md",
-    d
-  );
-  assert.equal(pathStr, "Timestamps/2026/12-十二月/2026-12-10-星期四.md");
-});
-
 test("LocalReceiverServer handles /health, auth, and /import", async () => {
   const { LocalReceiverServer } = await loadTsModule("src/server.ts");
   const port = 28765;
@@ -102,8 +92,8 @@ test("LocalReceiverServer handles /health, auth, and /import", async () => {
   const srv = new LocalReceiverServer({
     port,
     authToken: "secret-token",
-    vaultName: "OBTest",
-    pluginVersion: "0.1.0",
+    vaultName: "TestVaultA",
+    pluginVersion: "1.0.2",
     onImport: async (payload) => {
       received = payload;
       return {
@@ -124,7 +114,7 @@ test("LocalReceiverServer handles /health, auth, and /import", async () => {
     const healthResp = await fetch(`http://127.0.0.1:${port}/health`);
     const health = await healthResp.json();
     assert.equal(health.ok, true);
-    assert.equal(health.vault, "OBTest");
+    assert.equal(health.vault, "TestVaultA");
     assert.equal(health.requiresAuth, true);
 
     const unauthorized = await fetch(`http://127.0.0.1:${port}/import`, {
@@ -165,8 +155,8 @@ test("LocalReceiverServer automatically falls back to next port for multi-vault 
   const srv1 = new LocalReceiverServer({
     port: basePort,
     authToken: "",
-    vaultName: "OBTest",
-    pluginVersion: "0.1.0",
+    vaultName: "TestVaultA",
+    pluginVersion: "1.0.2",
     onImport: async () => ({
       ok: true,
       archivePath: "",
@@ -182,8 +172,8 @@ test("LocalReceiverServer automatically falls back to next port for multi-vault 
   const srv2 = new LocalReceiverServer({
     port: basePort,
     authToken: "",
-    vaultName: "obsidian",
-    pluginVersion: "0.1.0",
+    vaultName: "TestVaultB",
+    pluginVersion: "1.0.2",
     onImport: async () => ({
       ok: true,
       archivePath: "",
@@ -204,8 +194,8 @@ test("LocalReceiverServer automatically falls back to next port for multi-vault 
 
     const h1 = await (await fetch(`http://127.0.0.1:${p1}/health`)).json();
     const h2 = await (await fetch(`http://127.0.0.1:${p2}/health`)).json();
-    assert.equal(h1.vault, "OBTest");
-    assert.equal(h2.vault, "obsidian");
+    assert.equal(h1.vault, "TestVaultA");
+    assert.equal(h2.vault, "TestVaultB");
     assert.equal(h2.port, basePort + 1);
   } finally {
     await srv2.stop();

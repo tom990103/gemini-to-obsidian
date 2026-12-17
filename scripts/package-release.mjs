@@ -3,6 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import { execSync } from "child_process";
 import { fileURLToPath } from "url";
+import { crc32 } from "./crc32.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -10,18 +11,21 @@ const pluginDir = path.join(rootDir, "obsidian-plugin");
 const distDir = path.join(rootDir, "dist");
 const releaseDir = path.join(rootDir, "release");
 
+// Ensure root manifest.json (used by BRAT) stays in sync with obsidian-plugin/manifest.json
+const rootManifest = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "manifest.json"), "utf-8")
+);
+const pluginManifest = JSON.parse(
+  fs.readFileSync(path.join(pluginDir, "manifest.json"), "utf-8")
+);
+if (rootManifest.version !== pluginManifest.version) {
+  throw new Error(
+    `Version mismatch: root manifest.json (${rootManifest.version}) !== obsidian-plugin/manifest.json (${pluginManifest.version})`
+  );
+}
+
 // Pure Node.js ZIP writer that ALWAYS uses POSIX forward slashes ('/')
 // so Mozilla AMO & cross-platform unzippers accept every archive cleanly.
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) {
-      c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-    }
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function collectFiles(baseDir, currentDir = baseDir, list = []) {
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {

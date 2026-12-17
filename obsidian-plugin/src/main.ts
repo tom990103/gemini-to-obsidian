@@ -125,10 +125,6 @@ export default class GeminiToObsidianPlugin extends Plugin {
     }
   }
 
-  isServerRunning(): boolean {
-    return this.receiver?.isRunning() ?? false;
-  }
-
   getActivePort(): number | null {
     return this.receiver?.getPort() ?? null;
   }
@@ -153,6 +149,7 @@ export default class GeminiToObsidianPlugin extends Plugin {
       authToken: this.settings.authToken,
       vaultName: this.app.vault.getName(),
       pluginVersion: this.manifest.version,
+      getLanguage: () => this.settings.language,
       onImport: async (payload: ImportPayload) => {
         const result = await this.importer.importConversation(payload);
         const cur = getStrings(this.settings.language);

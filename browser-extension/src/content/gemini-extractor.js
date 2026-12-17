@@ -1,8 +1,7 @@
 (function (global) {
-  const isFirefoxApi = typeof globalThis.browser !== "undefined";
-  const ext = isFirefoxApi ? globalThis.browser : globalThis.chrome;
+  const { ext, sendRuntimeMessage } = global.GTO_RUNTIME;
   const { SUMMARY_MARKER, getSummaryPromptForTurns } = global.GTO_PROMPT;
-  const { domToMarkdown } = global.GTO_DOM_TO_MD;
+  const { domToMarkdown, isVisuallyHidden } = global.GTO_DOM_TO_MD;
   const { t } = global.GTO_I18N;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,28 +31,6 @@
   const TURN_ANY_SELECTOR =
     "section[data-test-id='user-query'], section[data-test-id='model-response'], user-query, model-response";
 
-  function isElementHidden(el) {
-    if (!el || el.nodeType !== 1) return false;
-    try {
-      const style = window.getComputedStyle(el);
-      if (style.display === "none" || style.visibility === "hidden") return true;
-      if (
-        (style.position === "absolute" || style.position === "fixed") &&
-        parseFloat(style.width) <= 2 &&
-        parseFloat(style.height) <= 2 &&
-        style.overflow === "hidden"
-      ) {
-        return true;
-      }
-      if (style.clip === "rect(0px, 0px, 0px, 0px)" || style.clipPath === "inset(50%)") {
-        return true;
-      }
-    } catch {
-      // ignore
-    }
-    return false;
-  }
-
   function cleanUserText(el) {
     if (!el) return "";
     const textRoot =
@@ -74,7 +51,7 @@
     const hiddenSet = new Set();
     const liveEls = Array.from(textRoot.querySelectorAll("*"));
     liveEls.forEach((node, idx) => {
-      if (isElementHidden(node)) hiddenSet.add(idx);
+      if (isVisuallyHidden(node)) hiddenSet.add(idx);
     });
 
     const clone = textRoot.cloneNode(true);
@@ -116,9 +93,34 @@
     return (clone.innerText || clone.textContent || "").trim();
   }
 
-  function extractRawTurns() {
+  function pairSequentialNodes(nodes, getRole) {
     const turns = [];
+    let current = null;
+    for (const node of nodes) {
+      const role = getRole(node);
+      if (role === "user") {
+        if (current && (current.user || current.assistant)) turns.push(current);
+        current = { user: cleanUserText(node), assistant: "" };
+      } else if (role === "assistant") {
+        const md = cleanAssistantMarkdown(node);
+        if (!current) {
+          current = { user: "", assistant: md };
+        } else if (!current.assistant) {
+          current.assistant = md;
+        } else {
+          current.assistant = `${current.assistant}\n\n${md}`;
+        }
+        turns.push(current);
+        current = null;
+      }
+    }
+    if (current && (current.user || current.assistant)) {
+      turns.push(current);
+    }
+    return turns;
+  }
 
+  function extractRawTurns() {
     // Strategy 1: New React Gemini (section[data-test-id="user-query" / "model-response"])
     const reactNodes = Array.from(
       document.querySelectorAll(
@@ -126,28 +128,9 @@
       )
     );
     if (reactNodes.length > 0) {
-      let current = null;
-      for (const node of reactNodes) {
-        const tid = node.getAttribute("data-test-id");
-        if (tid === "user-query") {
-          if (current && (current.user || current.assistant)) turns.push(current);
-          current = { user: cleanUserText(node), assistant: "" };
-        } else if (tid === "model-response") {
-          const md = cleanAssistantMarkdown(node);
-          if (!current) {
-            current = { user: "", assistant: md };
-          } else if (!current.assistant) {
-            current.assistant = md;
-          } else {
-            current.assistant = `${current.assistant}\n\n${md}`;
-          }
-          turns.push(current);
-          current = null;
-        }
-      }
-      if (current && (current.user || current.assistant)) {
-        turns.push(current);
-      }
+      const turns = pairSequentialNodes(reactNodes, (node) =>
+        node.getAttribute("data-test-id") === "user-query" ? "user" : "assistant"
+      );
       if (turns.length > 0) return turns;
     }
 
@@ -159,6 +142,7 @@
     );
 
     if (containers.length > 0) {
+      const turns = [];
       for (const container of containers) {
         const userEl = container.querySelector("user-query");
         const modelEl = container.querySelector("model-response");
@@ -176,31 +160,13 @@
       document.querySelectorAll("user-query, model-response")
     );
     if (nodes.length > 0) {
-      let current = null;
-      for (const node of nodes) {
-        const tag = node.tagName.toUpperCase();
-        if (tag === "USER-QUERY") {
-          if (current) turns.push(current);
-          current = { user: cleanUserText(node), assistant: "" };
-        } else if (tag === "MODEL-RESPONSE") {
-          const md = cleanAssistantMarkdown(node);
-          if (!current) {
-            current = { user: "", assistant: md };
-          } else if (!current.assistant) {
-            current.assistant = md;
-          } else {
-            current.assistant = `${current.assistant}\n\n${md}`;
-          }
-          turns.push(current);
-          current = null;
-        }
-      }
-      if (current && (current.user || current.assistant)) {
-        turns.push(current);
-      }
+      const turns = pairSequentialNodes(nodes, (node) =>
+        node.tagName.toUpperCase() === "USER-QUERY" ? "user" : "assistant"
+      );
       if (turns.length > 0) return turns;
     }
 
+    const turns = [];
     const queryNodes = Array.from(
       document.querySelectorAll("[data-test-id='user-query-text'], .query-text")
     );
@@ -658,23 +624,6 @@
     throw new Error(t.errSummaryTimeout);
   }
 
-  async function sendRuntimeMessage(message) {
-    if (isFirefoxApi) {
-      return ext.runtime.sendMessage(message);
-    }
-    return new Promise((resolve, reject) => {
-      try {
-        ext.runtime.sendMessage(message, (response) => {
-          const err = ext.runtime.lastError;
-          if (err) reject(new Error(err.message));
-          else resolve(response);
-        });
-      } catch (e) {
-        reject(e);
-      }
-    });
-  }
-
   // ---- Unified One-Click Flow: Auto Summarize -> Load All Turns -> Push to OB ----
   let activeJobAbort = null;
 
@@ -773,6 +722,36 @@
 
   let updateFloatingButtonVisual = null;
 
+  async function runOneClickWithUi(options = {}) {
+    try {
+      const res = await runOneClickFlow({
+        ...options,
+        onStage: (_stage, text) => updateFloatingButtonVisual?.("busy", text),
+      });
+
+      updateFloatingButtonVisual?.("done", t.fabDone(res.vaultName || "OB"));
+      showToast(
+        t.toastSuccess(res.vaultName || "Obsidian", res.totalRounds, res.hasSummary),
+        false
+      );
+      setTimeout(() => {
+        if (!activeJobAbort) updateFloatingButtonVisual?.("idle");
+      }, 3200);
+      return res;
+    } catch (err) {
+      updateFloatingButtonVisual?.("idle");
+      showToast(
+        `❌ ${
+          /Extension context invalidated/i.test(err?.message || "")
+            ? t.toastContextInvalidated
+            : err.message || t.errImportFailed
+        }`,
+        true
+      );
+      throw err;
+    }
+  }
+
   function mountSingleFloatingButton() {
     if (document.getElementById("gto-fab")) return;
     if (!document.body) return;
@@ -817,32 +796,7 @@
         return;
       }
 
-      try {
-        const res = await runOneClickFlow({
-          skipSummary: false,
-          onStage: (_stage, text) => setButtonVisual("busy", text),
-        });
-
-        setButtonVisual("done", t.fabDone(res.vaultName || "OB"));
-        showToast(
-          t.toastSuccess(res.vaultName || "Obsidian", res.totalRounds, res.hasSummary),
-          false
-        );
-
-        setTimeout(() => {
-          if (!activeJobAbort) setButtonVisual("idle");
-        }, 3200);
-      } catch (err) {
-        setButtonVisual("idle");
-        showToast(
-          `❌ ${
-            /Extension context invalidated/i.test(err?.message || "")
-              ? t.toastContextInvalidated
-              : err.message || t.errImportFailed
-          }`,
-          true
-        );
-      }
+      runOneClickWithUi({ skipSummary: false }).catch(() => {});
     });
 
     document.body.appendChild(btn);
@@ -881,35 +835,13 @@
     }
 
     if (message.type === "RUN_ONE_CLICK_SYNC") {
-      runOneClickFlow({
+      runOneClickWithUi({
         skipSummary: Boolean(message.skipSummary),
         customTitle: message.customTitle || "",
         targetVaultKey: message.targetVaultKey || null,
-        onStage: (_stage, text) => updateFloatingButtonVisual?.("busy", text),
       })
-        .then((res) => {
-          updateFloatingButtonVisual?.("done", t.fabDone(res.vaultName || "OB"));
-          showToast(
-            t.toastSuccess(res.vaultName || "Obsidian", res.totalRounds, res.hasSummary),
-            false
-          );
-          setTimeout(() => {
-            if (!activeJobAbort) updateFloatingButtonVisual?.("idle");
-          }, 3200);
-          safeSend(res);
-        })
-        .catch((err) => {
-          updateFloatingButtonVisual?.("idle");
-          showToast(
-            `❌ ${
-              /Extension context invalidated/i.test(err?.message || "")
-                ? t.toastContextInvalidated
-                : err.message || t.errImportFailed
-            }`,
-            true
-          );
-          safeSend({ ok: false, error: err.message });
-        });
+        .then((res) => safeSend(res))
+        .catch((err) => safeSend({ ok: false, error: err.message }));
       return true;
     }
 

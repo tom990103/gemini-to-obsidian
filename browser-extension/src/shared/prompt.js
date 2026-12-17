@@ -46,9 +46,6 @@
 
   global.GTO_PROMPT = {
     SUMMARY_MARKER,
-    DEFAULT_SUMMARY_PROMPT: ZH_SUMMARY_PROMPT,
-    ZH_SUMMARY_PROMPT,
-    EN_SUMMARY_PROMPT,
     getSummaryPromptForTurns,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

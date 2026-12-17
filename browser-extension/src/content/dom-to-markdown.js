@@ -348,5 +348,5 @@
       .trim();
   }
 
-  global.GTO_DOM_TO_MD = { domToMarkdown };
+  global.GTO_DOM_TO_MD = { domToMarkdown, isVisuallyHidden };
 })(typeof globalThis !== "undefined" ? globalThis : window);

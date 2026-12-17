@@ -19,6 +19,7 @@ const BG_ERR = IS_ZH
       httpErr: (status) => `Obsidian 返回错误（HTTP ${status}）`,
       connectErr: (vault, port) =>
         `无法连接 Obsidian 库「${vault}」(127.0.0.1:${port})。`,
+      portLabel: (port) => `端口 ${port}`,
     }
   : {
       noOnline:
@@ -28,6 +29,7 @@ const BG_ERR = IS_ZH
       httpErr: (status) => `Obsidian returned an error (HTTP ${status})`,
       connectErr: (vault, port) =>
         `Unable to connect to Obsidian vault "${vault}" (127.0.0.1:${port}).`,
+      portLabel: (port) => `Port ${port}`,
     };
 
 const SCAN_PORT_START = 27125;
@@ -36,8 +38,7 @@ const SCAN_PORT_COUNT = 10;
 const DEFAULT_STORAGE = {
   // "auto" = auto-pick first online vault; otherwise vault name like "OBTest" or "port:27125"
   selectedVault: "auto",
-  customVaults: [], // [{ id, name, port, authToken }]
-  authToken: "",
+  customVaults: [], // [{ name, port, authToken }]
 };
 
 async function storageGet(defaults) {
@@ -132,7 +133,7 @@ async function discoverVaults() {
       port: item.port,
       online: true,
       requiresAuth: item.requiresAuth,
-      authToken: matchedCustom?.authToken || cfg.authToken || "",
+      authToken: matchedCustom?.authToken || "",
       isCustom: Boolean(matchedCustom),
     });
   }
@@ -148,11 +149,11 @@ async function discoverVaults() {
     if (!alreadyOnline) {
       offlineCustom.push({
         key: cv.name ? `vault:${cv.name}` : `port:${p}`,
-        vault: cv.name || `端口 ${p}`,
+        vault: cv.name || BG_ERR.portLabel(p),
         port: p,
         online: false,
         requiresAuth: Boolean(cv.authToken),
-        authToken: cv.authToken || cfg.authToken || "",
+        authToken: cv.authToken || "",
         isCustom: true,
       });
     }
@@ -298,9 +299,6 @@ ext.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         customVaults: Array.isArray(message.customVaults)
           ? message.customVaults
           : [],
-        ...(message.authToken !== undefined
-          ? { authToken: message.authToken }
-          : {}),
       });
       return discoverVaults();
     });

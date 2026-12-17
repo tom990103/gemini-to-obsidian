@@ -1,5 +1,4 @@
-const isFirefoxApi = typeof globalThis.browser !== "undefined";
-const ext = isFirefoxApi ? globalThis.browser : globalThis.chrome;
+const { isFirefoxApi, ext, sendRuntimeMessage } = globalThis.GTO_RUNTIME;
 const { t, locale } = globalThis.GTO_I18N;
 
 const subtitleText = document.getElementById("subtitleText");
@@ -68,23 +67,6 @@ async function sendTabMessage(tabId, message) {
   return new Promise((resolve, reject) => {
     try {
       ext.tabs.sendMessage(tabId, message, (response) => {
-        const err = ext.runtime.lastError;
-        if (err) reject(new Error(err.message));
-        else resolve(response);
-      });
-    } catch (e) {
-      reject(e);
-    }
-  });
-}
-
-async function sendRuntimeMessage(message) {
-  if (isFirefoxApi) {
-    return ext.runtime.sendMessage(message);
-  }
-  return new Promise((resolve, reject) => {
-    try {
-      ext.runtime.sendMessage(message, (response) => {
         const err = ext.runtime.lastError;
         if (err) reject(new Error(err.message));
         else resolve(response);

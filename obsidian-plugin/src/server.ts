@@ -1,11 +1,13 @@
 import * as http from "http";
-import { ImportPayload, ImportResult } from "./types";
+import { ImportPayload, ImportResult, LanguageMode } from "./types";
+import { getStrings } from "./i18n";
 
 export interface ReceiverServerOptions {
   port: number;
   authToken: string;
   vaultName: string;
   pluginVersion: string;
+  getLanguage?: () => LanguageMode;
   onImport: (payload: ImportPayload) => Promise<ImportResult>;
   onError?: (err: Error) => void;
 }
@@ -77,7 +79,7 @@ export class LocalReceiverServer {
       }
     }
 
-    throw lastError || new Error(`端口 ${this.options.port} 及后续端口均被占用`);
+    throw lastError || new Error(this.strings().errPortsInUse(this.options.port));
   }
 
   async stop(): Promise<void> {
@@ -89,6 +91,10 @@ export class LocalReceiverServer {
     await new Promise<void>((resolve) => {
       target.close(() => resolve());
     });
+  }
+
+  private strings() {
+    return getStrings(this.options.getLanguage?.() ?? "auto");
   }
 
   private setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -140,7 +146,7 @@ export class LocalReceiverServer {
       req.on("data", (chunk: Buffer) => {
         total += chunk.length;
         if (total > MAX_BODY_BYTES) {
-          reject(new Error("请求体过大（超过 25MB）。"));
+          reject(new Error(this.strings().errBodyTooLarge));
           req.destroy();
           return;
         }
@@ -152,7 +158,7 @@ export class LocalReceiverServer {
           const raw = Buffer.concat(chunks).toString("utf-8");
           resolve(JSON.parse(raw));
         } catch {
-          reject(new Error("无效的 JSON 请求体。"));
+          reject(new Error(this.strings().errInvalidJson));
         }
       });
 
@@ -189,7 +195,7 @@ export class LocalReceiverServer {
       if (!this.checkAuth(req)) {
         this.sendJson(req, res, 401, {
           ok: false,
-          error: "鉴权失败：请检查浏览器扩展与 OB 插件中设置的访问令牌是否一致。",
+          error: this.strings().errAuthFailed,
         });
         return;
       }
@@ -207,7 +213,7 @@ export class LocalReceiverServer {
 
     this.sendJson(req, res, 404, {
       ok: false,
-      error: `未找到接口: ${req.method} ${urlPath}`,
+      error: this.strings().errRouteNotFound(req.method || "UNKNOWN", urlPath),
     });
   }
 }

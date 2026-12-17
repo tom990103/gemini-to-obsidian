@@ -17,6 +17,7 @@ import {
 } from "./markdown";
 import { resolveTodayDailyNotePath } from "./daily-note";
 import { getStrings } from "./i18n";
+import { allocateUniquePath, ensureFolder } from "./vault-utils";
 
 export class ConversationImporter {
   constructor(
@@ -25,23 +26,23 @@ export class ConversationImporter {
   ) {}
 
   async importConversation(payload: ImportPayload): Promise<ImportResult> {
-    if (!payload || !Array.isArray(payload.rounds) || payload.rounds.length === 0) {
-      throw new Error("对话内容为空，未检测到有效回合。");
-    }
-
     const settings = this.getSettings();
     const s = getStrings(settings.language);
+    if (!payload || !Array.isArray(payload.rounds) || payload.rounds.length === 0) {
+      throw new Error(s.errEmptyPayload);
+    }
+
     const now = new Date();
     const dateStr = formatLocalDate(now);
     const syncedAt = formatLocalDateTime(now);
     const title = (payload.title || s.untitledChat).trim();
-    const safeTitle = sanitizeFilename(title);
+    const safeTitle = sanitizeFilename(title, 80, settings.language);
 
     const archiveFolder = normalizePath(settings.archiveFolder || "Gemini/原始对话");
     const summaryFolder = normalizePath(settings.summaryFolder || "Gemini/笔记");
 
-    await this.ensureFolder(archiveFolder);
-    await this.ensureFolder(summaryFolder);
+    await ensureFolder(this.app, archiveFolder);
+    await ensureFolder(this.app, summaryFolder);
 
     const normalizedRounds = payload.rounds.map((r, i) => ({
       index: i + 1,
@@ -72,7 +73,8 @@ export class ConversationImporter {
       : null;
 
     if (shouldCreateSummary && !summaryFile) {
-      const targetSummaryPath = await this.allocateUniquePath(
+      const targetSummaryPath = await allocateUniquePath(
+        this.app,
         summaryFolder,
         safeTitle,
         dateStr
@@ -170,7 +172,8 @@ export class ConversationImporter {
         await this.app.vault.modify(existingArchive, updatedHeader);
       }
     } else {
-      const archivePath = await this.allocateUniquePath(
+      const archivePath = await allocateUniquePath(
+        this.app,
         archiveFolder,
         `${dateStr}-${safeTitle}${s.archiveSuffix}`,
         payload.geminiId.slice(0, 6)
@@ -250,11 +253,7 @@ export class ConversationImporter {
       const linkedNoteName = summaryFile
         ? summaryFile.basename
         : archiveFile.basename;
-      dailyNoteUpdated = await this.appendLinkToDailyNote(
-        linkedNoteName,
-        title,
-        now
-      );
+      dailyNoteUpdated = await this.appendLinkToDailyNote(linkedNoteName, now);
     }
 
     // Open imported note in a new tab (never overwrite the active note the user is editing)
@@ -313,55 +312,8 @@ export class ConversationImporter {
     return null;
   }
 
-  private async ensureFolder(folderPath: string): Promise<void> {
-    const normalized = normalizePath(folderPath);
-    if (!normalized || normalized === ".") return;
-
-    const parts = normalized.split("/");
-    let current = "";
-    for (const part of parts) {
-      current = current ? `${current}/${part}` : part;
-      const existing = this.app.vault.getAbstractFileByPath(current);
-      if (!existing) {
-        await this.app.vault.createFolder(current);
-      }
-    }
-  }
-
-  private async allocateUniquePath(
-    folder: string,
-    baseName: string,
-    fallbackSuffix: string
-  ): Promise<string> {
-    const cleanFolder = normalizePath(folder);
-    const first = normalizePath(`${cleanFolder}/${baseName}.md`);
-    if (!this.app.vault.getAbstractFileByPath(first)) {
-      return first;
-    }
-
-    const withSuffix = normalizePath(
-      `${cleanFolder}/${baseName}-${sanitizeFilename(fallbackSuffix || "2", 16)}.md`
-    );
-    if (!this.app.vault.getAbstractFileByPath(withSuffix)) {
-      return withSuffix;
-    }
-
-    let counter = 2;
-    while (counter < 100) {
-      const candidate = normalizePath(
-        `${cleanFolder}/${baseName}-${counter}.md`
-      );
-      if (!this.app.vault.getAbstractFileByPath(candidate)) {
-        return candidate;
-      }
-      counter++;
-    }
-    return normalizePath(`${cleanFolder}/${baseName}-${Date.now()}.md`);
-  }
-
   private async appendLinkToDailyNote(
     linkedNoteName: string,
-    _title: string,
     now: Date
   ): Promise<boolean> {
     const settings = this.getSettings();
@@ -390,7 +342,7 @@ export class ConversationImporter {
 
     const parentDir = dailyPath.split("/").slice(0, -1).join("/");
     if (parentDir) {
-      await this.ensureFolder(parentDir);
+      await ensureFolder(this.app, parentDir);
     }
 
     // If user configured a daily note template in Obsidian, initialize from it
